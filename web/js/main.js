@@ -39,6 +39,7 @@ class App {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.save = migrate(loadSave());
+    if (!this.save.settings.camV2) { this.save.settings.camera = 'tv'; this.save.settings.camV2 = true; } // new default camera
     this.GameClass = Game; this.ViewClass = CourtView;
     this.portraits = new Portraits();
     this.teams = generateTeams(this.save.leagueSeed);
@@ -91,7 +92,7 @@ class App {
     $('#btn-resume').addEventListener('click', () => this.pause(false));
     $('#btn-subs').addEventListener('click', () => this.openSubs());
     $('#btn-subs-done').addEventListener('click', () => this.show('pause'));
-    $('#btn-cam').addEventListener('click', () => { const m = this.save.settings.camera === 'broadcast' ? 'behind' : 'broadcast'; this.save.settings.camera = m; this.view?.setCamera(m); this.persist(); this.camLabel(); });
+    $('#btn-cam').addEventListener('click', () => { const order = ['tv', 'broadcast', 'behind'], m = order[(order.indexOf(this.save.settings.camera) + 1) % order.length]; this.save.settings.camera = m; this.view?.setCamera(m); this.persist(); this.camLabel(); });
     $('#btn-quit').addEventListener('click', () => this.leave());
     $('#btn-again').addEventListener('click', () => this.rematch());
     $('#btn-menu').addEventListener('click', () => this.leave());
@@ -112,7 +113,7 @@ class App {
   }
 
   humanSides() { return !this.game ? [] : this.game.sides.filter((s) => s.human).map((s) => s.i); }
-  camLabel() { $('#btn-cam').textContent = 'Camera: ' + (this.save.settings.camera === 'broadcast' ? 'Broadcast' : 'Behind the play'); }
+  camLabel() { $('#btn-cam').textContent = 'Camera: ' + ({ tv: 'TV close', broadcast: 'Broadcast wide', behind: 'Behind the play' }[this.save.settings.camera] || 'TV close'); }
 
   // ---------------------------------------------------------------- exhibition setup
   teamOvr(t) { const lu = this.lineupOf(t, 5); return Math.round(lu.reduce((s, k) => s + t.players[k].ovr, 0) / lu.length); }

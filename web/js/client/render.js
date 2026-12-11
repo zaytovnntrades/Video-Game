@@ -133,6 +133,11 @@ export class CourtView {
     if (this.camMode === 'intro') {
       this.orbit = (this.orbit || 0) + dt * 0.12;
       cam.position.set(Math.cos(this.orbit) * 17, 7, Math.sin(this.orbit) * 13); cam.lookAt(0, 1.2, 0); this.camYaw = 0;
+    } else if (this.camMode === 'tv') { // close, low TV sideline shot that follows the ball
+      this.tvX = (this.tvX ?? tx) + (tx - (this.tvX ?? tx)) * Math.min(1, dt * 4.5);
+      const cx = g.half ? Math.max(this.tvX * 0.75, 3.5) : this.tvX;
+      this.tvZ = (this.tvZ ?? tz) + (tz - (this.tvZ ?? tz)) * Math.min(1, dt * 1.5);
+      cam.position.set(cx, 4.4, W2 + 6.4 + Math.max(0, this.tvZ) * 0.25); cam.lookAt(cx, 1.25, this.tvZ * 0.35); this.camYaw = 0;
     } else if (this.camMode === 'broadcast') {
       const cx = g.half ? Math.max(tx * 0.6, 4) : this.camX * 0.85;
       cam.position.set(cx, 8.2, W2 + 10.5); cam.lookAt(cx, 1.0, tz * 0.3); this.camYaw = 0;

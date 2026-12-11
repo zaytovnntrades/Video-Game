@@ -62,6 +62,16 @@ function numberTexture(num, fg, bg) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// a face of their own for every player, picked from their name (or set explicitly in look.face)
+const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const IRIS = ['#3b2414', '#2a1a10', '#5a3a1c', '#2e5a8a', '#3d6b3a', '#6b5a2a'];
+export function faceOf(p) {
+  let h = hash(`${p.name || ''}#${p.number ?? ''}`);
+  const r = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+  const f = { shape: Math.floor(r() * 3), eye: 0.82 + r() * 0.4, gap: 0.035 + r() * 0.011, lid: 0.85 + r() * 0.3, brow: -0.3 + r() * 0.75, browY: (r() - 0.5) * 0.012, browW: 0.85 + r() * 0.35, browT: 0.8 + r() * 0.8, mouth: Math.floor(r() * 4), nose: 0.8 + r() * 0.6, ear: 0.8 + r() * 0.5, jaw: 0.85 + r() * 0.25, iris: IRIS[r() < 0.75 ? Math.floor(r() * 3) : 3 + Math.floor(r() * 3)] };
+  return { ...f, ...(p.look?.face || {}) };
+}
+
 // cel-shading ramp shared by every cartoon athlete (3 flat tones)
 let RAMP = null;
 function ramp() {
@@ -138,22 +148,32 @@ export class Athlete {
     // head (stylized), eyes, ears, hair
     const hc = wp('head'), HB = BI('head');
     const hy = hc.y + 0.12;
-    B.rigid(new THREE.SphereGeometry(0.115, 20, 16), M4(0, hy, 0.01, 0, 0, 0, 0.88, 1.06, 0.98), HB, skin);
-    B.rigid(new THREE.SphereGeometry(0.075, 14, 10), M4(0, hy - 0.06, 0.04, 0, 0, 0, 0.95, 0.9, 1), HB, skin); // jaw
+    const F = (this.face = faceOf(p)), HS = [[0.88, 1.06, 0.98], [0.82, 1.14, 0.96], [0.95, 1.0, 1.0]][F.shape];
+    B.rigid(new THREE.SphereGeometry(0.115, 20, 16), M4(0, hy, 0.01, 0, 0, 0, ...HS), HB, skin);
+    B.rigid(new THREE.SphereGeometry(0.075, 14, 10), M4(0, hy - 0.06, 0.04, 0, 0, 0, F.jaw, 0.9, 1), HB, skin); // jaw
+    const browC = hairC.clone().lerp(C('#000000'), 0.3), eyeC = C(F.iris);
     for (const s of [-1, 1]) {
-      B.rigid(new THREE.SphereGeometry(0.03, 8, 6), M4(s * 0.1, hy, 0, 0, 0, 0, 0.5, 1, 0.8), HB, skin);
-      if (toon) { // big cartoon eyes, bold brows
-        B.rigid(new THREE.SphereGeometry(0.033, 14, 10), M4(s * 0.04, hy + 0.012, 0.1, 0, s * 0.25, 0, 0.85, 1.2, 0.55), HB, C('#ffffff'));
-        B.rigid(new THREE.SphereGeometry(0.017, 10, 8), M4(s * 0.038, hy + 0.006, 0.116, 0, s * 0.25, 0, 1, 1.2, 0.45), HB, C('#18100c'));
-        B.rigid(new THREE.SphereGeometry(0.0055, 6, 4), M4(s * 0.033, hy + 0.016, 0.124), HB, C('#ffffff'));
-        B.rigid(new THREE.BoxGeometry(0.05, 0.013, 0.02), M4(s * 0.042, hy + 0.058, 0.108, 0.25, s * 0.25, s * 0.22), HB, hairC.clone().lerp(C('#000000'), 0.3));
+      B.rigid(new THREE.SphereGeometry(0.03 * F.ear, 8, 6), M4(s * 0.1 * HS[0] / 0.88, hy, 0, 0, 0, 0, 0.5, 1, 0.8), HB, skin);
+      const ex = s * F.gap, es = F.eye;
+      if (toon) { // big cartoon eyes, bold brows; size, spacing, brow attitude and iris vary per player
+        B.rigid(new THREE.SphereGeometry(0.033 * es, 14, 10), M4(ex, hy + 0.012, 0.1, 0, s * 0.25, 0, 0.85, 1.2 * F.lid, 0.55), HB, C('#ffffff'));
+        B.rigid(new THREE.SphereGeometry(0.017 * es, 10, 8), M4(ex * 0.95, hy + 0.006, 0.116, 0, s * 0.25, 0, 1, 1.2, 0.45), HB, eyeC);
+        B.rigid(new THREE.SphereGeometry(0.0075 * es, 8, 6), M4(ex * 0.93, hy + 0.006, 0.121, 0, s * 0.25, 0, 1, 1.2, 0.45), HB, C('#0b0706'));
+        B.rigid(new THREE.SphereGeometry(0.0055, 6, 4), M4(ex * 0.86, hy + 0.017, 0.125), HB, C('#ffffff'));
+        B.rigid(new THREE.BoxGeometry(0.05 * F.browW, 0.013 * F.browT, 0.02), M4(ex * 1.04, hy + 0.05 + 0.008 * es + F.browY, 0.108, 0.25, s * 0.25, s * F.brow), HB, browC);
       } else {
-        B.rigid(new THREE.SphereGeometry(0.016, 8, 6), M4(s * 0.04, hy + 0.01, 0.1), HB, C('#f6f6f6'));
-        B.rigid(new THREE.SphereGeometry(0.009, 6, 4), M4(s * 0.04, hy + 0.01, 0.112), HB, C('#1a1210'));
+        B.rigid(new THREE.SphereGeometry(0.016, 8, 6), M4(ex, hy + 0.01, 0.1), HB, C('#f6f6f6'));
+        B.rigid(new THREE.SphereGeometry(0.009, 6, 4), M4(ex, hy + 0.01, 0.112), HB, eyeC);
       }
     }
-    if (toon) B.rigid(new THREE.TorusGeometry(0.026, 0.006, 5, 12, Math.PI * 0.8), M4(0.004, hy - 0.045, 0.112, 0.2, 0, Math.PI * 1.1), HB, C('#4a1d16')); // grin
-    B.rigid(new THREE.ConeGeometry(0.018, 0.045, 8), M4(0, hy - 0.025, 0.115, Math.PI / 2 + 0.3, 0, 0), HB, skin.clone().multiplyScalar(0.92));
+    const lip = C('#4a1d16');
+    if (toon) switch (F.mouth) { // grin, smirk, flat, open "O"
+      case 0: B.rigid(new THREE.TorusGeometry(0.026, 0.006, 5, 12, Math.PI * 0.8), M4(0.004, hy - 0.045, 0.112, 0.2, 0, Math.PI * 1.1), HB, lip); break;
+      case 1: B.rigid(new THREE.TorusGeometry(0.022, 0.006, 5, 10, Math.PI * 0.55), M4(0.012, hy - 0.046, 0.112, 0.2, 0, Math.PI * 1.25), HB, lip); break;
+      case 2: B.rigid(new THREE.CapsuleGeometry(0.005, 0.03, 2, 6), M4(0, hy - 0.05, 0.11, 0.2, 0, Math.PI / 2), HB, lip); break;
+      default: B.rigid(new THREE.SphereGeometry(0.012, 10, 8), M4(0, hy - 0.052, 0.108, 0, 0, 0, 1, 1.25, 0.6), HB, C('#2a0c08'));
+    }
+    B.rigid(new THREE.ConeGeometry(0.018 * F.nose, 0.045 * F.nose, 8), M4(0, hy - 0.025, 0.115, Math.PI / 2 + 0.3, 0, 0), HB, skin.clone().multiplyScalar(0.92));
     this.hair(B, L.hair ?? 2, hairC, HB, hy);
     const fh = L.facial || 0;
     if (fh >= 2) B.rigid(new THREE.SphereGeometry(0.075, 14, 10, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), M4(0, hy - 0.04, 0.035, 0, 0, 0, fh === 3 ? 1.02 : 0.6, 1, fh === 3 ? 1.05 : 0.9), HB, hairC);
