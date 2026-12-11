@@ -215,9 +215,9 @@ const methods = {
     if (opts.format === 21) this.tipOff(); else this.intro(sides[0], sides[1]);
   },
   // shared game start for every mode
-  launch(sides, rules, { humans = [], controllers = {}, venue = 'arena', kitStyle = null }) {
+  launch(sides, rules, { humans = [], controllers = {}, venue = 'arena', kitStyle = null, lock = {}, cards = true }) {
     const ctx = this.ctx, deck = this.deckIds();
-    this.game = new this.GameClass({ sides, rules, seed: rnd(), difficulty: ctx.difficulty, humans, controllers, cards: true, decks: { [ctx.side]: deck }, manualCards: [ctx.side] });
+    this.game = new this.GameClass({ sides, rules, seed: rnd(), difficulty: ctx.difficulty, humans, controllers, cards, decks: { [ctx.side]: deck }, manualCards: [ctx.side], lock });
     const kit = kitStyle ? (si) => { const sd = this.game.sides[si]; return { jersey: sd.color, trim: sd.color2, shorts: si % 2 ? sd.color : sd.color2, style: kitStyle }; } : null;
     this.view = new this.ViewClass(this.renderer, this.game, { venue, pmrem: this.pmrem, kit });
     this.resize();
@@ -250,7 +250,7 @@ const methods = {
     });
   },
   trashTalk(side) {
-    if (this.ctx?.mode === 'exhibition' || Math.random() > 0.35 || this.game.time - (this.talkT || -9) < 6) return;
+    if (this.ctx?.mode === 'exhibition' || this.ctx?.mode === 'era' || Math.random() > 0.35 || this.game.time - (this.talkT || -9) < 6) return;
     this.talkT = this.game.time;
     const el = $('#talk'), s = this.game.sides[side];
     el.innerHTML = `<b style="--c:${s.color}">${esc(s.abbr)}</b> ${TRASH[Math.floor(Math.random() * TRASH.length)]}`;

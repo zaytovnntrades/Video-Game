@@ -261,3 +261,40 @@ tr.me td { background: rgba(255, 204, 0, 0.15); } .dot { display: inline-block; 
 .reveal .cardgrid { grid-template-columns: repeat(auto-fit, minmax(110px, 140px)); }
 .reveal .panel { max-height: 100%; overflow-y: auto; }
 .btns button, .mate { border-radius: 50% !important; }
+/* ---------------------------------------------------------------- THE ERA */
+#ui.arcade .mode.era { background: linear-gradient(160deg, #d4af37, #7a2e0e 50%, #1b1020 90%); }
+.creator { display: grid; grid-template-columns: 230px 1fr; gap: 14px; height: calc(100% - 44px); }
+.cr-left { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cr-left img, .era-top img { width: 200px; height: 240px; object-fit: contain; border-radius: 14px; background: radial-gradient(ellipse at 50% 35%, #3a2a1a, #10131c 75%); border: 1px solid var(--line); }
+.cr-tag { text-align: center; } .cr-tag b { display: block; font-size: 18px; } .cr-tag small { color: var(--dim); }
+.cr-form { overflow-y: auto; touch-action: pan-y; padding-right: 4px; display: flex; flex-direction: column; gap: 10px; }
+.field b, .field label { display: block; font-size: 13px; font-weight: 700; } .field em { font-style: normal; color: var(--accent); margin-left: 6px; }
+.field.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field input:not([type=range]), .field select { display: block; width: 100%; margin-top: 4px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.07); color: var(--text); font: inherit; -webkit-user-select: text; user-select: text; }
+.field input[type=range] { width: 100%; touch-action: pan-x; }
+.field .chips { margin-top: 4px; } .field small { display: block; margin-top: 3px; }
+.sws { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; } .sw { width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--c); border: 2px solid rgba(255, 255, 255, 0.25); }
+.era-top { display: flex; gap: 14px; align-items: center; margin: 8px 0; } .era-top img { width: 110px; height: 132px; }
+.era-head { flex: 1; display: flex; align-items: center; gap: 12px; } .era-head .who { flex: 1; } .era-head h2 { font-size: 26px; font-style: italic; font-weight: 900; } .era-head p { margin: 2px 0; color: var(--dim); }
+.era-head .team { color: var(--text); } .era-head .team i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: linear-gradient(135deg, var(--c) 50%, var(--c2) 50%); margin-right: 6px; vertical-align: -1px; }
+.era-head .ovr { text-align: center; background: linear-gradient(180deg, #ffd56b, #c98a00); color: #1d1200; border-radius: 12px; padding: 6px 14px; } .ovr b { display: block; font-size: 30px; line-height: 1; } .ovr small { font-weight: 800; font-size: 11px; }
+.meters, .statline { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; margin: 6px 0 10px; }
+.meters div, .statline div { background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); border-radius: 10px; padding: 5px 8px; } .meters small, .statline small { display: block; color: var(--dim); font-size: 11px; } .meters b, .statline b { font-size: 15px; }
+.era-body { margin-top: 10px; }
+.nextgame { border-radius: 14px; padding: 12px 14px; background: linear-gradient(120deg, color-mix(in srgb, var(--c) 45%, transparent), rgba(20, 22, 34, 0.9) 70%); border: 1px solid var(--line); }
+.nextgame h3 { color: var(--text); font-size: 22px; letter-spacing: 0; text-transform: none; margin: 2px 0; } .nextgame p { margin: 0 0 4px; color: var(--dim); }
+.box tr.w td:first-child { color: #4cd964; font-weight: 700; } .box tr.l td:first-child { color: #ff5a5a; font-weight: 700; } .tag { background: rgba(255, 122, 26, 0.25); border-radius: 6px; padding: 0 5px; }
+.traingrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 14px; }
+.tr { display: grid; grid-template-columns: 1fr 70px 26px auto; gap: 8px; align-items: center; font-size: 13px; }
+.tr .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; } .tr .bar em { display: block; height: 100%; background: linear-gradient(90deg, #ff9a3c, #ffd56b); }
+.awards { list-style: none; padding: 0; margin: 0; columns: 2; } .awards li { padding: 2px 0; }
+.chip.danger { margin-top: 14px; border-color: rgba(255, 80, 80, 0.5); color: #ff8a8a; }
+.retired { text-align: center; padding: 10px; border-radius: 14px; background: linear-gradient(160deg, rgba(212, 175, 55, 0.3), transparent); }
+#era-modal .panel { width: min(620px, 100%); text-align: center; } #em-body p { color: var(--dim); } #em-body h2 { font-size: 24px; }
+#em-btns { display: flex; gap: 8px; } #em-btns.stack { flex-direction: column; } #em-btns .big { margin: 4px 0; }
+.offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+.offer { text-align: left; padding: 10px; } .offer b { display: block; font-size: 15px; } .offer small, .offer em { display: block; color: var(--dim); font-style: normal; font-size: 12px; }
+.seasonend { background: rgba(255, 255, 255, 0.05); border-radius: 10px; padding: 6px 10px; margin: 6px 0; } .seasonend p { margin: 2px 0; color: var(--text) !important; }
+.tips { text-align: left; color: var(--dim); padding-left: 18px; } .tips li { margin: 4px 0; }
+@media (max-width: 700px) { .creator { grid-template-columns: 1fr; height: auto; } .cr-left img { width: 140px; height: 168px; } .era-top img { width: 80px; height: 96px; } .awards { columns: 1; } }
+@media (max-height: 450px) { .era-top { margin: 4px 0; } .era-top img { width: 64px; height: 76px; } .era-head h2 { font-size: 20px; } .era-head p { font-size: 13px; margin: 0; } .ovr b { font-size: 24px; } .meters { margin: 4px 0 6px; } .meters div { padding: 3px 7px; } .cr-left img { width: 150px; height: 180px; } }

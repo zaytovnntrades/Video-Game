@@ -16,6 +16,7 @@ import { migrate } from './meta/save.js';
 import { crewTeam, bestLineup } from './meta/collection.js';
 import { BOOSTS } from './sim/boosts.js';
 import { installMeta } from './ui/meta.js';
+import { installEra } from './ui/era.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -26,7 +27,7 @@ const ft = (m) => { const inches = Math.round(m / 0.0254); return `${Math.floor(
 
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE)); } catch { return null; } } // corrupt -> fresh
 // menus and Streetball wear the bright arcade look; Exhibition games the TV broadcast look
-const BROADCAST = new Set(['exhibition', 'lineup']);
+const BROADCAST = new Set(['exhibition', 'lineup', 'era', 'era-new']);
 const IN_GAME = new Set(['intro', 'game', 'pause', 'subs', 'results']);
 
 class App {
@@ -71,7 +72,7 @@ class App {
   show(name) {
     this.mode = name;
     for (const el of $$('.screen')) el.hidden = el.id !== name;
-    const broadcast = BROADCAST.has(name) || (IN_GAME.has(name) && this.ctx?.mode === 'exhibition');
+    const broadcast = BROADCAST.has(name) || (IN_GAME.has(name) && (this.ctx?.mode === 'exhibition' || this.ctx?.mode === 'era'));
     $('#ui').classList.toggle('broadcast', broadcast); $('#ui').classList.toggle('arcade', !broadcast);
     this.input.show(name === 'game' && this.humanSides().length > 0);
     if (name === 'exhibition') this.renderExhibition();
@@ -94,6 +95,9 @@ class App {
     $('#btn-subs-done').addEventListener('click', () => this.show('pause'));
     $('#btn-cam').addEventListener('click', () => { const order = ['tv', 'broadcast', 'behind'], m = order[(order.indexOf(this.save.settings.camera) + 1) % order.length]; this.save.settings.camera = m; this.view?.setCamera(m); this.persist(); this.camLabel(); });
     $('#btn-quit').addEventListener('click', () => this.leave());
+    $('#btn-era').addEventListener('click', () => { this.sfx.play('ui'); this.openEra(); });
+    $('#btn-cr-go').addEventListener('click', () => this.startCareer());
+    $('#btn-cr-rand').addEventListener('click', () => { this.randomSpec(); this.renderCreator(); });
     $('#btn-again').addEventListener('click', () => this.rematch());
     $('#btn-menu').addEventListener('click', () => this.leave());
     $('#btn-intro-go').addEventListener('click', () => this.tipOff());
@@ -270,12 +274,13 @@ class App {
   // back out of a game to where it was started from
   leave() {
     const mode = this.ctx?.mode;
+    if (mode === 'era') return this.leaveEra();
     this.endGame(true);
     if (mode === 'cup') this.renderBracket(); else this.show(mode === 'street' ? 'street' : mode === 'exhibition' ? 'exhibition' : 'menu');
   }
   rematch() {
     const ctx = this.ctx;
-    if (ctx?.mode === 'cup') return this.leave();
+    if (ctx?.mode === 'cup' || ctx?.mode === 'era') return this.leave();
     if (ctx?.mode === 'street') return this.startStreet(ctx.opts);
     this.startExhibition();
   }
@@ -415,10 +420,10 @@ class App {
   showResults() {
     const g = this.game; if (!g) return;
     const [a, b] = g.sides;
-    $('#res-reward').innerHTML = this.ctx.watch ? '' : this.applyRewards();
+    $('#res-reward').innerHTML = this.ctx.watch ? '' : this.ctx.mode === 'era' ? this.finishEraGame() : this.applyRewards();
     if (this.ctx.mode === 'cup') this.cupResult();
-    $('#btn-again').textContent = this.ctx.mode === 'cup' ? 'Back to the bracket' : 'Rematch';
-    $('#btn-menu').textContent = this.ctx.mode === 'cup' ? 'Bracket' : this.ctx.mode === 'street' ? 'Streetball' : 'Exhibition';
+    $('#btn-again').textContent = this.ctx.mode === 'cup' ? 'Back to the bracket' : this.ctx.mode === 'era' ? 'Continue career' : 'Rematch';
+    $('#btn-menu').textContent = this.ctx.mode === 'cup' ? 'Bracket' : this.ctx.mode === 'street' ? 'Streetball' : this.ctx.mode === 'era' ? 'Career hub' : 'Exhibition';
     if (g.ffa) {
       const w = g.sides[g.winner];
       $('#res-score').innerHTML = `<span style="--c:${w.color}">${esc(w.name)} wins the 21 <b>${w.score}</b></span>`;
@@ -457,4 +462,5 @@ class App {
 }
 
 installMeta(App);
+installEra(App);
 try { window.app = new App(); } catch (e) { console.error(e); $('#nogl').hidden = false; }

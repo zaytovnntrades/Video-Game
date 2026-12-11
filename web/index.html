@@ -21,7 +21,7 @@
       <div class="modes">
         <button class="mode" data-go="exhibition"><b>EXHIBITION</b><small>20 teams · 5v5 · 3v3 · 1v1</small></button>
         <button class="mode street" data-go="street"><b>STREETBALL</b><small>1v1 · 3v3 · 5v5 · 21 · cups &amp; reputation</small></button>
-        <button class="mode soon" disabled><b>THE ERA</b><small>High school → college → pro career — coming stage</small></button>
+        <button class="mode era" id="btn-era"><b>THE ERA</b><small>Create a player · high school → college → pro</small></button>
       </div>
       <div class="extras">
         <div id="wallet" class="wallet"></div>
@@ -165,6 +165,19 @@
     <div id="meter" class="meter" hidden><i></i><b></b></div>
   </section>
 
+  <section class="screen" id="era-new" hidden>
+    <div class="panel wide"><div class="head"><button class="back" data-go="menu">‹ Back</button><h2>THE ERA · Create your player</h2><button class="chip" id="btn-cr-rand">🎲 Randomize</button></div>
+      <div class="creator"><div class="cr-left"><img id="cr-portrait" alt="Your player"><div id="cr-tag" class="cr-tag"></div><button class="big accent" id="btn-cr-go">Start career</button></div><div id="cr-form" class="cr-form"></div></div></div>
+  </section>
+
+  <section class="screen" id="era" hidden>
+    <div class="panel wide"><div class="head"><button class="back" data-go="menu">‹ Menu</button><h2>THE ERA</h2></div>
+      <div class="era-top"><img id="era-portrait" alt=""><div id="era-head" class="era-head"></div></div>
+      <div id="era-meters" class="meters"></div>
+      <div id="era-tabs" class="chips"><button class="chip" data-tab="season">Season</button><button class="chip" data-tab="train">Training</button><button class="chip" data-tab="table">Standings</button><button class="chip" data-tab="career">Career &amp; awards</button></div>
+      <div id="era-body" class="era-body"></div></div>
+  </section>
+
   <section class="screen" id="pause" hidden>
     <div class="panel center"><h2>Timeout</h2><button class="big accent" id="btn-resume">Resume</button><button class="big" id="btn-subs">Substitutions</button><button class="big" id="btn-cam">Camera</button><button class="big" id="btn-quit">Quit to Menu</button></div>
   </section>
@@ -175,6 +188,7 @@
   </section>
 
   <div id="reveal" class="modal reveal" hidden><div class="panel"><h2 id="rv-title"></h2><div id="rv-cards" class="cardgrid"></div><div id="rv-extra"></div><button class="big accent" id="btn-rv-done">Collect</button></div></div>
+  <div id="era-modal" class="modal" hidden><div class="panel"><div id="em-body"></div><div id="em-btns" class="row2"></div></div></div>
   <div id="card" class="modal" hidden><div class="panel"><button class="close" id="btn-card-close">✕</button><div id="card-body"></div></div></div>
   <div id="banner"></div><div id="pop"></div>
   <div id="nogl" hidden><h2>WebGL2 needed</h2><p>Please update your browser or iOS.</p></div>

@@ -8,6 +8,7 @@ export function freshSave() {
     crew: { name: 'My Crew', color: '#ff6b1a', color2: '#1b1f2a', cards: [] },
     rep: 0, street: { w: 0, l: 0, cupsWon: {}, bracket: null },
     record: { w: 0, l: 0 },
+    era: null,
   };
 }
 export function migrate(s) {
