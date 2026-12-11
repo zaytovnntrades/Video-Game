@@ -9,16 +9,24 @@ import { PLAYSTYLES, ATTRS, ATTR_NAMES } from './sim/players.js';
 import { CourtView } from './client/render.js';
 import { Input } from './client/input.js';
 import { Sfx } from './client/audio.js';
+import { Portraits } from './client/portrait.js';
+import './client/street.js';
+import { migrate } from './meta/save.js';
+import { crewTeam, bestLineup } from './meta/collection.js';
+import { BOOSTS } from './sim/boosts.js';
+import { installMeta } from './ui/meta.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TEST = new URLSearchParams(location.search).has('test');
 const SAVE = 'asbu.save.v1';
-const SAVE_VERSION = 1;
 const ft = (m) => { const inches = Math.round(m / 0.0254); return `${Math.floor(inches / 12)}'${inches % 12}"`; };
 
-function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s && s.v === SAVE_VERSION) return s; } catch { /* corrupt */ } return null; }
+function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE)); } catch { return null; } } // corrupt -> fresh
+// menus and Streetball wear the bright arcade look; Exhibition games the TV broadcast look
+const BROADCAST = new Set(['exhibition', 'lineup']);
+const IN_GAME = new Set(['intro', 'game', 'pause', 'subs', 'results']);
 
 class App {
   constructor() {
@@ -29,9 +37,9 @@ class App {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
-    const saved = loadSave();
-    this.save = saved || { v: SAVE_VERSION, leagueSeed: 2026, lineups: {}, settings: { volume: 0.7, difficulty: 'allstar', minutes: 3, camera: 'broadcast', autoSubs: true } };
-    this.save.lineups ||= {};
+    this.save = migrate(loadSave());
+    this.GameClass = Game; this.ViewClass = CourtView;
+    this.portraits = new Portraits();
     this.teams = generateTeams(this.save.leagueSeed);
     this.sfx = new Sfx(); this.sfx.setVolume(this.save.settings.volume);
     this.input = new Input($('#ui')); this.input.show(false);
@@ -60,9 +68,17 @@ class App {
   show(name) {
     this.mode = name;
     for (const el of $$('.screen')) el.hidden = el.id !== name;
+    const broadcast = BROADCAST.has(name) || (IN_GAME.has(name) && this.ctx?.mode === 'exhibition');
+    $('#ui').classList.toggle('broadcast', broadcast); $('#ui').classList.toggle('arcade', !broadcast);
     this.input.show(name === 'game' && this.humanSides().length > 0);
     if (name === 'exhibition') this.renderExhibition();
     if (name === 'settings') this.renderSettings();
+    if (name === 'menu') this.wallet();
+    if (name === 'street') this.renderStreet();
+    if (name === 'collection') this.renderCollection();
+    if (name === 'packs') this.renderPacks();
+    if (name === 'crew') this.renderCrew();
+    if (name === 'bracket') { this.wallet(); }
   }
 
   bind() {
@@ -74,9 +90,9 @@ class App {
     $('#btn-subs').addEventListener('click', () => this.openSubs());
     $('#btn-subs-done').addEventListener('click', () => this.show('pause'));
     $('#btn-cam').addEventListener('click', () => { const m = this.save.settings.camera === 'broadcast' ? 'behind' : 'broadcast'; this.save.settings.camera = m; this.view?.setCamera(m); this.persist(); this.camLabel(); });
-    $('#btn-quit').addEventListener('click', () => this.endGame());
-    $('#btn-again').addEventListener('click', () => this.startExhibition());
-    $('#btn-menu').addEventListener('click', () => this.endGame());
+    $('#btn-quit').addEventListener('click', () => this.leave());
+    $('#btn-again').addEventListener('click', () => this.rematch());
+    $('#btn-menu').addEventListener('click', () => this.leave());
     $('#btn-intro-go').addEventListener('click', () => this.tipOff());
     $('#btn-lineup-home').addEventListener('click', () => this.openLineup('home'));
     $('#btn-lineup-away').addEventListener('click', () => this.openLineup('away'));
@@ -98,15 +114,18 @@ class App {
 
   // ---------------------------------------------------------------- exhibition setup
   teamOvr(t) { const lu = this.lineupOf(t, 5); return Math.round(lu.reduce((s, k) => s + t.players[k].ovr, 0) / lu.length); }
+  // the 20 league teams plus your crew (built from your cards)
+  allTeams() { return [...this.teams, crewTeam(this.save)]; }
   lineupOf(t, n) {
     const saved = this.save.lineups[t.id];
+    if (t.id === 'crew' && !(saved && saved.length >= n && saved.every((k) => k < t.players.length))) return bestLineup(t, n);
     if (saved && saved.length >= n) return saved.slice(0, n);
     return t.players.map((_, k) => k).slice(0, n);
   }
 
   renderExhibition() {
-    const ex = this.ex, T = this.teams, C = ex.custom;
-    const card = (t, i, which) => `<button class="tcard${ex[which] === i ? ' sel' : ''}" data-w="${which}" data-i="${i}" style="--c:${t.color};--c2:${t.color2}"><i></i><b>${esc(t.name)}</b><small>OVR ${this.teamOvr(t)} · ${IDENTITIES[t.identity].name}</small></button>`;
+    const ex = this.ex, T = this.allTeams(), C = ex.custom;
+    const card = (t, i, which) => `<button class="tcard${ex[which] === i ? ' sel' : ''}${t.id === 'crew' ? ' crewteam' : ''}" data-w="${which}" data-i="${i}" style="--c:${t.color};--c2:${t.color2}"><i></i><b>${esc(t.name)}</b><small>OVR ${this.teamOvr(t)} · ${t.id === 'crew' ? 'Your crew' : IDENTITIES[t.identity].name}</small></button>`;
     $('#ex-home').innerHTML = T.map((t, i) => card(t, i, 'home')).join('');
     $('#ex-away').innerHTML = T.map((t, i) => card(t, i, 'away')).join('');
     const chips = (id, opts, cur, key) => { $(id).innerHTML = opts.map(([v, n]) => `<button class="chip${String(cur) === String(v) ? ' sel' : ''}" data-k="${key}" data-v="${v}">${n}</button>`).join(''); };
@@ -118,7 +137,7 @@ class App {
     chips('#ex-rules', [['pro', 'Pro'], ['college', 'College'], ['highschool', 'High School']], ex.rules, 'rules');
     chips('#ex-min', [[1, '1 min'], [2, '2'], [3, '3'], [5, '5'], [8, '8'], [12, '12']], this.save.settings.minutes, 'minutes');
     chips('#ex-diff', DIFFICULTY_KEYS.map((k) => [k, DIFFICULTY[k].name]), this.save.settings.difficulty, 'difficulty');
-    chips('#ex-ctrl', [['home', 'Play Home'], ['away', 'Play Away'], ['watch', 'Watch CPU vs CPU']], ex.control, 'control');
+    chips('#ex-ctrl', [['home', 'Play Home'], ['away', 'Play Away'], ['manage', 'Manage Home (watch + boosts)'], ['watch', 'Watch CPU vs CPU']], ex.control, 'control');
     // custom rules
     chips('#cr-shot', [['on', 'On'], ['off', 'Off']], C.shotClock, 'c.shotClock');
     chips('#cr-fouls', [['rules', 'By rules'], ['off', 'No foul-outs']], C.fouls, 'c.fouls');
@@ -139,11 +158,12 @@ class App {
       this.sfx.play('ui'); this.renderExhibition();
     };
     $('#btn-random').onclick = () => { ex.home = Math.floor(Math.random() * 20); do ex.away = Math.floor(Math.random() * 20); while (ex.away === ex.home); this.renderExhibition(); };
+    $('#ex-deck').innerHTML = this.deckIds().length ? 'Boost deck: ' + this.deckIds().map((id) => BOOSTS[id].icon + ' ' + BOOSTS[id].name).join(' · ') : 'No boost cards equipped (Team Management)';
     this.renderRoster();
   }
 
   renderRoster() {
-    const t = this.teams[this.ex.home], lu = this.lineupOf(t, 5);
+    const t = this.allTeams()[this.ex.home], lu = this.lineupOf(t, 5);
     $('#ex-roster').innerHTML = `<h3>${esc(t.name)} roster <small>(tap a player for ratings)</small></h3>${this.rosterTable(t, lu)}`;
     this.bindCards($('#ex-roster'), t);
   }
@@ -162,7 +182,7 @@ class App {
   }
 
   openLineup(which) {
-    const t = this.teams[this.ex[which]], n = this.ex.format === 1 ? 1 : this.ex.format;
+    const t = this.allTeams()[this.ex[which]], n = this.ex.format === 1 ? 1 : this.ex.format;
     this.lineupTeam = t; this.lineupN = n;
     const draw = () => {
       const lu = this.lineupOf(t, n);
@@ -204,26 +224,24 @@ class App {
   startExhibition() {
     this.endGame(true);
     const ex = this.ex;
-    const home = this.teams[ex.home], away = this.teams[ex.away === ex.home ? (ex.home + 1) % 20 : ex.away];
+    const T = this.allTeams(), home = T[ex.home], away = T[ex.away === ex.home ? (ex.home + 1) % T.length : ex.away];
     const n = ex.format;
     const side = (t) => ({ ...t, players: n === 1 ? [t.players[this.lineupOf(t, 1)[0]]] : t.players, lineup: n === 1 ? [0] : this.lineupOf(t, n) });
     let humans = [], controllers = {};
     if (ex.players === 'versus') humans = [0, 1];
     else if (ex.players === 'coop') { humans = [0]; controllers = { 0: 2 }; }
     else humans = ex.control === 'home' ? [0] : ex.control === 'away' ? [1] : [];
-    this.game = new Game({ sides: [side(home), side(away)], rules: this.buildRules(), seed: (Math.random() * 1e9) | 0, difficulty: this.save.settings.difficulty, humans, controllers });
-    this.view = new CourtView(this.renderer, this.game, { venue: 'arena', pmrem: this.pmrem });
-    this.resize();
-    $('#hud-a').textContent = home.abbr; $('#hud-b').textContent = away.abbr;
-    $('#hud-a').style.background = home.color; $('#hud-b').style.background = away.color;
-    this.camLabel();
+    const watch = ex.players === 'solo' && ex.control === 'watch';
+    this.ctx = { mode: 'exhibition', side: ex.players === 'solo' && ex.control === 'away' ? 1 : 0, manage: ex.players === 'solo' && ex.control === 'manage', watch, difficulty: this.save.settings.difficulty };
+    this.launch([side(home), side(away)], this.buildRules(), { humans, controllers, venue: 'arena' });
+    if (watch) { this.game.sides[0].deck = []; this.renderTray(); } // nobody to play the cards
     this.intro(home, away);
   }
 
   // pregame: both starting fives over a slow orbit of the court
   intro(home, away) {
     const g = this.game;
-    const five = (s) => `<div class="five" style="--c:${g.sides[s].color};--c2:${g.sides[s].color2}"><h3>${esc(g.sides[s].name)} <small>${IDENTITIES[(s ? away : home).identity].name}</small></h3>${g.onCourt(s).map((pl, k) => `<div class="pcard" style="animation-delay:${0.15 * k + s * 0.08}s"><span class="num">${pl.p.number}</span><b>${esc(pl.p.name)}</b><small>${pl.p.pos} · ${ft(pl.p.height)} · OVR ${pl.p.ovr}</small><em>${PLAYSTYLES[pl.p.style].name}</em></div>`).join('')}</div>`;
+    const five = (s) => `<div class="five" style="--c:${g.sides[s].color};--c2:${g.sides[s].color2}"><h3>${esc(g.sides[s].name)} <small>${(s ? away : home).id === 'crew' ? 'Your crew' : (s ? away : home).street ? 'Street crew' : IDENTITIES[(s ? away : home).identity].name}</small></h3>${g.onCourt(s).map((pl, k) => `<div class="pcard" style="animation-delay:${0.15 * k + s * 0.08}s"><span class="num">${pl.p.number}</span><b>${esc(pl.p.name)}</b><small>${pl.p.pos} · ${ft(pl.p.height)} · OVR ${pl.p.ovr}</small><em>${PLAYSTYLES[pl.p.style].name}</em></div>`).join('')}</div>`;
     $('#intro-body').innerHTML = five(0) + `<div class="vs">VS</div>` + five(1);
     this.view.setCamera('intro');
     this.show('intro');
@@ -245,6 +263,18 @@ class App {
     if (this.view) { this.view.dispose(); this.view = null; }
     this.game = null;
     if (!silent) this.show('menu');
+  }
+  // back out of a game to where it was started from
+  leave() {
+    const mode = this.ctx?.mode;
+    this.endGame(true);
+    if (mode === 'cup') this.renderBracket(); else this.show(mode === 'street' ? 'street' : mode === 'exhibition' ? 'exhibition' : 'menu');
+  }
+  rematch() {
+    const ctx = this.ctx;
+    if (ctx?.mode === 'cup') return this.leave();
+    if (ctx?.mode === 'street') return this.startStreet(ctx.opts);
+    this.startExhibition();
   }
 
   pause(on) { if (on && this.mode === 'game') this.show('pause'); else if (!on && (this.mode === 'pause' || this.mode === 'subs')) { this.show('game'); this.last = performance.now(); } }
@@ -291,6 +321,7 @@ class App {
         case 'score':
           this.view.swish(e.side); this.view.cheer(e.pts >= 3 || e.kind.includes('Dunk') ? 1 : 0.6); this.sfx.play('swish'); this.sfx.play(e.pts >= 3 || e.kind.includes('Dunk') ? 'big' : 'cheer');
           this.pop(e.kind.includes('Dunk') ? 'SLAM!' : e.three ? `${pl.p.name.split(' ')[1]} FROM DEEP!` : `+${e.pts} ${pl.p.name.split(' ')[1]}`);
+          this.trashTalk(e.side);
           break;
         case 'miss': this.sfx.play('rim'); break;
         case 'block': this.sfx.play('board'); this.view.cheer(0.9); this.pop('REJECTED!'); break;
@@ -305,6 +336,8 @@ class App {
         case 'periodEnd': this.sfx.play('buzzer'); break;
         case 'period': this.banner(e.ot ? 'OVERTIME' : g.period === Math.floor(g.rules.periods / 2) + 1 ? 'SECOND HALF' : `PERIOD ${g.period}`, 1.8); break;
         case 'final': this.sfx.play('buzzer'); setTimeout(() => this.showResults(), 1600); break;
+        case 'boost': { const B = BOOSTS[e.id]; this.banner(`${B.icon} ${g.sides[e.side].abbr}: ${B.name.toUpperCase()}`, 1.6); this.sfx.play('big'); this.view.cheer(0.8); this.updateTray(); break; }
+        case 'bust': this.pop(`BUST! ${g.sides[e.side].abbr} back to ${g.rules.bustTo}`); break;
       }
     }
     g.events.length = 0;
@@ -340,6 +373,9 @@ class App {
   hud() {
     const g = this.game, [a, b] = g.sides;
     $('#hud-sa').textContent = a.score; $('#hud-sb').textContent = b.score;
+    const ffa = $('#hud-ffa'); ffa.hidden = !g.ffa;
+    if (g.ffa) ffa.innerHTML = g.sides.slice().sort((x, y) => y.score - x.score).map((s) => `<span class="${s.i === this.ctx.side ? 'me' : ''}${g.poss === s.i ? ' ball' : ''}" style="--c:${s.color}">${esc(s.abbr)} <b>${s.score}</b></span>`).join('');
+    if (g.tick % 6 === 0) this.updateTray();
     const timed = g.clock !== Infinity;
     const m = Math.floor(g.clock / 60), s = Math.floor(g.clock % 60), tenth = Math.floor((g.clock % 1) * 10);
     $('#hud-clock').textContent = timed ? (g.clock < 60 ? `${s}.${tenth}` : `${m}:${String(s).padStart(2, '0')}`) : `to ${g.rules.winScore}`;
@@ -369,6 +405,16 @@ class App {
   showResults() {
     const g = this.game; if (!g) return;
     const [a, b] = g.sides;
+    $('#res-reward').innerHTML = this.ctx.watch ? '' : this.applyRewards();
+    if (this.ctx.mode === 'cup') this.cupResult();
+    $('#btn-again').textContent = this.ctx.mode === 'cup' ? 'Back to the bracket' : 'Rematch';
+    $('#btn-menu').textContent = this.ctx.mode === 'cup' ? 'Bracket' : this.ctx.mode === 'street' ? 'Streetball' : 'Exhibition';
+    if (g.ffa) {
+      const w = g.sides[g.winner];
+      $('#res-score').innerHTML = `<span style="--c:${w.color}">${esc(w.name)} wins the 21 <b>${w.score}</b></span>`;
+      $('#res-pog').innerHTML = ''; $('#res-box').innerHTML = this.ffaTable();
+      this.show('results'); return;
+    }
     $('#res-score').innerHTML = `<span style="--c:${a.color}">${esc(a.name)} <b>${a.score}</b></span><span style="--c:${b.color}"><b>${b.score}</b> ${esc(b.name)}</span>`;
     // player of the game
     const best = g.ps.filter((p) => p.stats.sec > 0).map((p) => ({ p, v: p.stats.pts + 1.2 * (p.stats.oreb + p.stats.dreb) + 1.5 * p.stats.ast + 2 * (p.stats.stl + p.stats.blk) - p.stats.tov + (p.side === g.winner ? 5 : 0) })).sort((x, y) => y.v - x.v)[0];
@@ -398,4 +444,5 @@ class App {
   stepFrame(dt = 1 / 60) { this.frame(dt); }
 }
 
+installMeta(App);
 try { window.app = new App(); } catch (e) { console.error(e); $('#nogl').hidden = false; }

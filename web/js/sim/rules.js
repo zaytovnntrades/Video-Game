@@ -35,17 +35,18 @@ export const RULESETS = {
     foulLimit: 5, teamFouls: 'period', bonusAt: 5, oneAndOne: false, doubleBonusAt: 5,
     court: 'full', scoring: [2, 3], makeItTakeIt: false, winScore: 0, winByTwo: false,
   },
-  // half-court streetball: first to a score, 1s and 2s by default, check ball after a change
+  // half-court streetball: first to a score, 1s and 2s by default, check ball after a change,
+  // 12-second shot clock (street pace: games to 11 last about 3-5 minutes)
   street: {
     name: 'Streetball', periods: 1, periodMinutes: 0, otMinutes: 0,
-    shotClock: 24, offRebReset: 24, three: 22 * FT, corner3: 22 * FT, corner3Z: 22 * FT,
+    shotClock: 12, offRebReset: 12, three: 22 * FT, corner3: 22 * FT, corner3Z: 22 * FT,
     foulLimit: 99, teamFouls: 'none', bonusAt: 99, oneAndOne: false, doubleBonusAt: 99,
     court: 'half', scoring: [1, 2], makeItTakeIt: false, winScore: 21, winByTwo: true, checkBall: true,
   },
   // 21: every player for themselves on one basket
   twentyOne: {
     name: '21', periods: 1, periodMinutes: 0, otMinutes: 0,
-    shotClock: 24, offRebReset: 24, three: 22 * FT, corner3: 22 * FT, corner3Z: 22 * FT,
+    shotClock: 12, offRebReset: 12, three: 22 * FT, corner3: 22 * FT, corner3Z: 22 * FT,
     foulLimit: 99, teamFouls: 'none', bonusAt: 99, oneAndOne: false, doubleBonusAt: 99,
     court: 'half', scoring: [2, 3], makeItTakeIt: false, winScore: 21, winByTwo: false, checkBall: true,
     exact: true, bustTo: 13, tipFreeThrows: 3,

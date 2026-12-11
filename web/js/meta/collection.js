@@ -72,15 +72,17 @@ const rank = (r) => RARITY_KEYS.indexOf(r);
 export function openPack(key, R, pool, owned = [], from = 0) {
   const P = PACKS[key], cards = [], dupes = [];
   const have = new Set(owned.map((c) => c.from + ':' + c.p.id));
+  const drawn = new Set(); // never the same player twice in one pack
   const take = (rarity, pos) => {
-    let cand = pool.filter((e) => e.rarity === rarity && (!pos || e.p.pos === pos));
-    if (!cand.length) cand = pool.filter((e) => (!pos || e.p.pos === pos));
+    let cand = pool.filter((e) => e.rarity === rarity && (!pos || e.p.pos === pos) && !drawn.has(e));
+    if (!cand.length) cand = pool.filter((e) => (!pos || e.p.pos === pos) && !drawn.has(e));
     return cand[Math.floor(R() * cand.length)];
   };
   const rars = Array.from({ length: P.cards }, () => roll(R, P.odds));
   if (P.guarantee && rars.length && !rars.some((r) => rank(r) >= rank(P.guarantee))) rars[Math.floor(R() * rars.length)] = P.guarantee;
   rars.forEach((r, i) => {
     const e = take(r, P.positions ? POSITIONS[i % 5] : null);
+    drawn.add(e);
     const key2 = from + ':' + e.p.id;
     if (have.has(key2)) dupes.push({ name: e.p.name, rarity: e.rarity, coins: RARITY[e.rarity].sell });
     else { have.add(key2); cards.push(makeCard(e, R, from)); }

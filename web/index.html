@@ -20,13 +20,15 @@
     <div class="menu">
       <div class="modes">
         <button class="mode" data-go="exhibition"><b>EXHIBITION</b><small>20 teams · 5v5 · 3v3 · 1v1</small></button>
-        <button class="mode soon" disabled><b>STREETBALL</b><small>Playgrounds, tournaments &amp; 21 — next stage</small></button>
+        <button class="mode street" data-go="street"><b>STREETBALL</b><small>1v1 · 3v3 · 5v5 · 21 · cups &amp; reputation</small></button>
         <button class="mode soon" disabled><b>THE ERA</b><small>High school → college → pro career — coming stage</small></button>
       </div>
       <div class="extras">
-        <button disabled>Player Creation</button><button disabled>Team Management</button><button disabled>Player Collection</button>
-        <button data-go="settings">Settings</button><button disabled>Statistics</button><button disabled>Achievements</button><button disabled>Training Facility</button>
-        <button data-go="howto">How to Play</button>
+        <div id="wallet" class="wallet"></div>
+        <button id="btn-starter" class="starter" data-go="packs" hidden>🎁 Open your free Starter Crate</button>
+        <button data-go="collection">Player Collection</button><button data-go="crew">Team Management · Crew &amp; Boosts</button><button data-go="packs">Card Packs</button>
+        <button data-go="settings">Settings</button><button data-go="howto">How to Play</button>
+        <button disabled>Player Creation · The Era</button><button disabled>Statistics · Achievements</button><button disabled>Training Facility</button>
       </div>
     </div>
   </section>
@@ -44,6 +46,7 @@
           <h3 id="ex-min-label">Quarter length</h3><div id="ex-min" class="chips"></div>
           <h3>Difficulty</h3><div id="ex-diff" class="chips"></div>
           <div id="ex-ctrl-row"><h3>Control</h3><div id="ex-ctrl" class="chips"></div></div>
+          <small id="ex-deck" class="dim"></small>
           <details class="custom"><summary>Custom rules</summary>
             <h3>Shot clock</h3><div id="cr-shot" class="chips"></div>
             <h3>Foul-outs</h3><div id="cr-fouls" class="chips"></div>
@@ -55,6 +58,52 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <section class="screen" id="street" hidden>
+    <div class="panel wide">
+      <div class="head"><button class="back" data-go="menu">‹ Back</button><h2>Streetball</h2><div id="st-rep" class="rep"></div><span class="coins" data-coins></span></div>
+      <div class="stcols">
+        <div class="st-quick">
+          <h3>Game</h3><div id="st-format" class="chips"></div>
+          <div id="st-court-row"><h3>Court</h3><div id="st-court" class="chips"></div></div>
+          <div id="st-n-row"><h3>Players in the 21</h3><div id="st-n" class="chips"></div></div>
+          <div id="st-target-row"><h3>Play to</h3><div id="st-target" class="chips"></div></div>
+          <h3>Difficulty</h3><div id="st-diff" class="chips"></div>
+          <h3>You</h3><div id="st-ctrl" class="chips"></div>
+          <h3>Opponent crew</h3><div id="st-opp" class="chips opp"></div>
+        </div>
+        <div><h3>Venue</h3><div id="st-venues" class="venues"></div><button class="big accent" id="btn-st-play">Play</button></div>
+        <div><h3>Cups <small class="dim">· brackets with prizes</small></h3><div id="st-cups" class="cups"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" id="bracket" hidden>
+    <div class="panel wide"><div class="head"><button class="back" data-go="street">‹ Streetball</button><h2 id="br-title">Cup</h2><span class="coins" data-coins></span></div>
+      <p id="br-info" class="dim"></p><div id="br-body" class="bracket"></div>
+      <div class="row2"><button class="big accent" id="btn-br-play">Play next game</button><button class="big" id="btn-br-quit">Forfeit cup</button></div></div>
+  </section>
+
+  <section class="screen" id="collection" hidden>
+    <div class="panel wide"><div class="head"><button class="back" data-go="menu">‹ Back</button><h2>Player Collection</h2><span id="col-count" class="dim"></span><span class="coins" data-coins></span><button class="chip" data-go="packs">Packs</button></div>
+      <div class="chips" id="col-filter"></div><div id="col-grid" class="cardgrid"></div></div>
+  </section>
+
+  <section class="screen" id="packs" hidden>
+    <div class="panel wide"><div class="head"><button class="back" data-go="menu">‹ Back</button><h2>Card Packs</h2><span class="coins" data-coins></span></div>
+      <p class="dim">Coins are earned by playing: wins, harder difficulties and cup prizes pay more. There is nothing to buy with real money.</p>
+      <div id="pk-list" class="packs"></div></div>
+  </section>
+
+  <section class="screen" id="crew" hidden>
+    <div class="panel wide"><div class="head"><button class="back" data-go="menu">‹ Back</button><h2>Team Management</h2><span class="coins" data-coins></span></div>
+      <div class="crewcols">
+        <div><h3>Crew name</h3><input id="crew-name" maxlength="22" class="txt">
+          <h3>Colors</h3><div id="crew-colors" class="chips"></div>
+          <h3>Boost deck <small class="dim">· up to 3, used cards are spent</small></h3><div id="crew-deck" class="boostlist"></div></div>
+        <div><h3>Crew <small id="crew-count" class="dim"></small></h3><p class="dim">Your crew plays Streetball and can play Exhibition as a 21st team. Tap a card to open it; add players from the collection.</p><div id="crew-cards" class="cardgrid small"></div></div>
+      </div></div>
   </section>
 
   <section class="screen" id="lineup" hidden>
@@ -84,6 +133,9 @@
         <tr><th>SPRINT / Shift</th><td>Run faster, burns energy.</td></tr>
         <tr><th>Defense</th><td>BLOCK (J/Space) jumps to contest · STEAL (L/E) reaches · SWITCH (Q) changes player.</td></tr>
         <tr><th>C / Esc</th><td>Change camera · pause (substitutions live in the pause menu).</td></tr>
+        <tr><th>Boost cards</th><td>Tap a card in the tray (top left) to play it: a timed team boost or an energy refill. One card every 12 seconds; each is used up. Equip up to 3 in Team Management.</td></tr>
+        <tr><th>Streetball</th><td>1s &amp; 2s, first to the target, win by two. After a change of possession, take it back behind the arc before scoring. In 21 everyone plays for themselves: hit exactly 21 or go back to 13.</td></tr>
+        <tr><th>Coins &amp; rep</th><td>Wins pay more on harder difficulties. Spend coins on packs and training. Streetball wins earn reputation, which unlocks venues and cups.</td></tr>
         <tr><th>2 players</th><td>Versus: controller 1 (or touch/keyboard) plays home, controller 2 plays away. Co-op: both on the home team — each controls their own player, SWITCH grabs the free teammate nearest the ball.</td></tr>
       </table>
     </div>
@@ -105,7 +157,9 @@
       <span class="shot" id="hud-shot">24</span>
       <button id="btn-pause">II</button>
     </div>
+    <div id="hud-ffa" class="ffa" hidden></div>
     <div id="hud-ctrl" class="ctrl"></div><div id="hud-fouls" class="fouls"></div>
+    <div id="tray" class="tray" hidden></div><div id="talk" class="talk"></div>
     <div id="meter" class="meter" hidden><i></i><b></b></div>
   </section>
 
@@ -114,10 +168,11 @@
   </section>
 
   <section class="screen" id="results" hidden>
-    <div class="panel wide"><h2>Final</h2><div id="res-score" class="final"></div><p id="res-pog" class="pog"></p><div id="res-box" class="boxes"></div>
+    <div class="panel wide"><h2>Final</h2><div id="res-score" class="final"></div><div id="res-reward" class="reward"></div><p id="res-pog" class="pog"></p><div id="res-box" class="boxes"></div>
       <div class="row2"><button class="big accent" id="btn-again">Rematch</button><button class="big" id="btn-menu">Menu</button></div></div>
   </section>
 
+  <div id="reveal" class="modal reveal" hidden><div class="panel"><h2 id="rv-title"></h2><div id="rv-cards" class="cardgrid"></div><div id="rv-extra"></div><button class="big accent" id="btn-rv-done">Collect</button></div></div>
   <div id="card" class="modal" hidden><div class="panel"><button class="close" id="btn-card-close">✕</button><div id="card-body"></div></div></div>
   <div id="banner"></div><div id="pop"></div>
   <div id="nogl" hidden><h2>WebGL2 needed</h2><p>Please update your browser or iOS.</p></div>

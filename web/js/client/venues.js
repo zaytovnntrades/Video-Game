@@ -42,7 +42,7 @@ function screenTexture() {
   return { c, t };
 }
 
-function buildArena(scene, { game, colors, courtTexture }) {
+export function buildArena(scene, { game, colors, courtTexture, surface = null }) {
   const R = mulberry32(77);
   scene.background = new THREE.Color('#07090f');
   scene.fog = new THREE.Fog('#07090f', 45, 110);
@@ -52,7 +52,7 @@ function buildArena(scene, { game, colors, courtTexture }) {
   scene.add(key);
   for (const x of [-12, 12]) { const s = new THREE.SpotLight(0xffffff, 300, 60, 0.6, 0.6); s.position.set(x, 22, 10); s.target.position.set(x * 0.6, 0, 0); scene.add(s, s.target); }
   // glossy hardwood + team-coloured apron
-  const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT.length, COURT.width), new THREE.MeshStandardMaterial({ map: courtTexture(game.rules, colors), roughness: 0.22, metalness: 0.0 }));
+  const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT.length, COURT.width), new THREE.MeshStandardMaterial({ map: courtTexture(game.rules, colors, surface || undefined), roughness: surface?.rough ?? 0.22, metalness: 0.0 }));
   court.rotation.x = -Math.PI / 2; court.receiveShadow = true; scene.add(court);
   const apronC = new THREE.Color(colors[0]).multiplyScalar(0.35);
   const apron = new THREE.Mesh(new THREE.PlaneGeometry(COURT.length + 10, COURT.width + 9), new THREE.MeshStandardMaterial({ color: apronC, roughness: 0.4 }));
@@ -99,6 +99,7 @@ function buildArena(scene, { game, colors, courtTexture }) {
   for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.1), scrMat); const a = (i * Math.PI) / 2; s.position.set(Math.sin(a) * 2.12, 0, Math.cos(a) * 2.12); s.rotation.y = a; jumbo.add(s); }
   let last = '';
   const drawScore = () => {
+    if (game.sides.length > 2) return; // 21: no head-to-head scoreboard
     const [a, b] = game.sides, key2 = `${a.score}-${b?.score}`;
     if (key2 === last) return; last = key2;
     const g = scr.c.getContext('2d');
