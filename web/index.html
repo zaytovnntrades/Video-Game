@@ -33,20 +33,43 @@
 
   <section class="screen" id="exhibition" hidden>
     <div class="panel wide">
-      <div class="head"><button class="back" data-go="menu">‹ Back</button><h2>Exhibition</h2><button id="btn-random" class="chip">🎲 Random matchup</button></div>
+      <div class="head"><button class="back" data-go="menu">‹ Back</button><h2>Exhibition</h2><button id="btn-random" class="chip">🎲 Random matchup</button><button id="btn-newleague" class="chip">New league</button></div>
       <div class="cols">
-        <div><h3>Home</h3><div id="ex-home" class="teams"></div></div>
-        <div><h3>Away</h3><div id="ex-away" class="teams"></div></div>
+        <div><h3>Home <button class="mini" id="btn-lineup-home">Lineup</button></h3><div id="ex-home" class="teams"></div></div>
+        <div><h3>Away <button class="mini" id="btn-lineup-away">Lineup</button></h3><div id="ex-away" class="teams"></div></div>
         <div class="opts">
+          <h3>Players</h3><div id="ex-players" class="chips"></div><small id="ex-pads" class="dim"></small>
           <h3>Format</h3><div id="ex-format" class="chips"></div>
-          <h3>Rules (5v5)</h3><div id="ex-rules" class="chips"></div>
+          <div id="ex-rules-row"><h3>Rules</h3><div id="ex-rules" class="chips"></div></div>
           <h3 id="ex-min-label">Quarter length</h3><div id="ex-min" class="chips"></div>
           <h3>Difficulty</h3><div id="ex-diff" class="chips"></div>
-          <h3>Control</h3><div id="ex-ctrl" class="chips"></div>
+          <div id="ex-ctrl-row"><h3>Control</h3><div id="ex-ctrl" class="chips"></div></div>
+          <details class="custom"><summary>Custom rules</summary>
+            <h3>Shot clock</h3><div id="cr-shot" class="chips"></div>
+            <h3>Foul-outs</h3><div id="cr-fouls" class="chips"></div>
+            <div id="cr-league"><h3>Overtime length</h3><div id="cr-ot" class="chips"></div></div>
+            <div id="cr-street"><h3>Play to</h3><div id="cr-target" class="chips"></div><h3>Scoring</h3><div id="cr-scoring" class="chips"></div><h3>Make it, take it</h3><div id="cr-mitt" class="chips"></div></div>
+          </details>
           <button class="big accent" id="btn-tip">Tip Off</button>
           <div id="ex-roster"></div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="screen" id="lineup" hidden>
+    <div class="panel"><div class="head"><h2 id="lineup-title">Lineup</h2><button class="accent" id="btn-lineup-done">Done</button></div><div id="lineup-body"></div></div>
+  </section>
+
+  <section class="screen" id="intro" hidden>
+    <div id="intro-body" class="intro"></div>
+    <button class="accent introgo" id="btn-intro-go">Tip Off ▶</button>
+  </section>
+
+  <section class="screen" id="subs" hidden>
+    <div class="panel"><div class="head"><h2>Substitutions</h2><span id="subs-tabs" class="chips"></span><button class="accent" id="btn-subs-done">Done</button></div>
+      <p class="dim">Tap a player on the court, then one on the bench, to swap. <label><input type="checkbox" id="subs-auto"> CPU subs tired players automatically</label></p>
+      <div class="subcols"><div><h3>On the court</h3><div id="subs-court"></div></div><div><h3>Bench</h3><div id="subs-bench"></div></div></div>
     </div>
   </section>
 
@@ -60,7 +83,8 @@
         <tr><th>MOVE / L</th><td>Dribble move (crossover, spin, step-back) — can break a defender's ankles.</td></tr>
         <tr><th>SPRINT / Shift</th><td>Run faster, burns energy.</td></tr>
         <tr><th>Defense</th><td>BLOCK (J/Space) jumps to contest · STEAL (L/E) reaches · SWITCH (Q) changes player.</td></tr>
-        <tr><th>C / Esc</th><td>Change camera · pause.</td></tr>
+        <tr><th>C / Esc</th><td>Change camera · pause (substitutions live in the pause menu).</td></tr>
+        <tr><th>2 players</th><td>Versus: controller 1 (or touch/keyboard) plays home, controller 2 plays away. Co-op: both on the home team — each controls their own player, SWITCH grabs the free teammate nearest the ball.</td></tr>
       </table>
     </div>
   </section>
@@ -81,19 +105,20 @@
       <span class="shot" id="hud-shot">24</span>
       <button id="btn-pause">II</button>
     </div>
-    <div id="hud-ctrl" class="ctrl"></div>
+    <div id="hud-ctrl" class="ctrl"></div><div id="hud-fouls" class="fouls"></div>
     <div id="meter" class="meter" hidden><i></i><b></b></div>
   </section>
 
   <section class="screen" id="pause" hidden>
-    <div class="panel center"><h2>Timeout</h2><button class="big accent" id="btn-resume">Resume</button><button class="big" id="btn-cam">Camera</button><button class="big" id="btn-quit">Quit to Menu</button></div>
+    <div class="panel center"><h2>Timeout</h2><button class="big accent" id="btn-resume">Resume</button><button class="big" id="btn-subs">Substitutions</button><button class="big" id="btn-cam">Camera</button><button class="big" id="btn-quit">Quit to Menu</button></div>
   </section>
 
   <section class="screen" id="results" hidden>
-    <div class="panel wide"><h2>Final</h2><div id="res-score" class="final"></div><div id="res-box" class="boxes"></div>
+    <div class="panel wide"><h2>Final</h2><div id="res-score" class="final"></div><p id="res-pog" class="pog"></p><div id="res-box" class="boxes"></div>
       <div class="row2"><button class="big accent" id="btn-again">Rematch</button><button class="big" id="btn-menu">Menu</button></div></div>
   </section>
 
+  <div id="card" class="modal" hidden><div class="panel"><button class="close" id="btn-card-close">✕</button><div id="card-body"></div></div></div>
   <div id="banner"></div><div id="pop"></div>
   <div id="nogl" hidden><h2>WebGL2 needed</h2><p>Please update your browser or iOS.</p></div>
 </div>

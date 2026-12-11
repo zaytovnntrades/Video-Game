@@ -164,3 +164,28 @@ test('shot clock: a team that never shoots turns it over', () => {
   for (let t = 0; t < 60 * 40 && !violation; t++) { g.step({ 0: blankInput(), 1: blankInput() }); violation = g.events.some((e) => e.t === 'shotClock'); g.events.length = 0; }
   assert.ok(violation);
 });
+
+test('co-op: two controllers on one team drive two different players', () => {
+  const g = new Game({ sides: [teams[0], teams[1]], rules: makeRules('pro', { periodMinutes: 2 }), seed: 4, humans: [0], controllers: { 0: 2 } });
+  for (let t = 0; t < 200; t++) g.step({ 0: [blankInput(), blankInput()] });
+  const s = g.sides[0];
+  assert.equal(s.ctrls.length, 2);
+  assert.notEqual(s.ctrls[0], s.ctrls[1]);
+  // controller 2 moves its own player
+  const p2 = g.ps[s.ctrls[1]], x0 = p2.x;
+  for (let t = 0; t < 60; t++) g.step({ 0: [blankInput(), { ...blankInput(), mx: 1 }] });
+  assert.ok(Math.abs(g.ps[s.ctrls[1]].x - x0) > 1 || g.ps[s.ctrls[1]] !== p2);
+});
+
+test('lineups: chosen starters take the floor in position order; manual subs work', () => {
+  const t = teams[2];
+  const lineup = [9, 8, 5, 1, 7]; // C, PF, PG, SG, SF picked out of order
+  const g = new Game({ sides: [{ ...t, lineup }, teams[3]], rules: makeRules('pro', { periodMinutes: 2 }), seed: 5 });
+  const pos = g.onCourt(0).map((p) => p.p.pos);
+  assert.deepEqual(pos, ['PG', 'SG', 'SF', 'PF', 'C']);
+  assert.deepEqual(g.onCourt(0).map((p) => p.p.id).sort(), lineup.map((k) => t.players[k].id).sort());
+  const out = g.sides[0].onCourt[0], bench = g.sides[0].roster.find((id) => !g.ps[id].onCourt);
+  assert.ok(g.substitute(0, out, bench));
+  assert.ok(g.ps[bench].onCourt && !g.ps[out].onCourt);
+  assert.ok(!g.substitute(0, out, bench), 'cannot sub a player who is already in');
+});

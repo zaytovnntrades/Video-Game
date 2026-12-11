@@ -84,9 +84,11 @@ export class CourtView {
     const btex = new THREE.CanvasTexture(bt); btex.colorSpace = THREE.SRGBColorSpace;
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 14), new THREE.MeshStandardMaterial({ map: btex, roughness: 0.6 }));
     this.ball.castShadow = true; scene.add(this.ball);
-    // control ring
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 32), new THREE.MeshBasicMaterial({ color: '#ffe066', transparent: true, opacity: 0.9 }));
-    this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.02; scene.add(this.ring);
+    // control rings: P1 yellow, P2 cyan
+    this.rings = ['#ffe066', '#3dd6ff', '#ff6ad5', '#7dff7a'].map((c) => {
+      const r = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 32), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9 }));
+      r.rotation.x = -Math.PI / 2; r.position.y = 0.02; r.visible = false; scene.add(r); return r;
+    });
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
     this.camMode = 'broadcast'; this.camX = 0; this.camYaw = 0;
   }
@@ -152,17 +154,24 @@ export class CourtView {
     this.ball.position.set(b.x, b.y, b.z);
     this.ball.rotation.x += dt * 8;
     for (const n of this.nets) { if (n.t > 0) { n.t -= dt; n.net.scale.y = 1 + Math.sin(n.t * 30) * 0.15; } }
-    // control ring on the human's player
-    const hs = g.sides.find((s) => s.human);
-    const cp = hs && g.ps[hs.ctrl];
-    this.ring.visible = !!cp && cp.onCourt;
-    if (cp) this.ring.position.set(cp.x, 0.02, cp.z);
+    // a ring under every human-controlled player (controller order across sides)
+    let ri = 0;
+    for (const s of g.sides) {
+      if (!s.human) continue;
+      const ids = s.nh > 1 ? s.ctrls : [s.ctrl];
+      for (const id of ids) { const r = this.rings[ri++], cp = g.ps[id]; if (!r || !cp) continue; r.visible = cp.onCourt; r.position.set(cp.x, 0.02, cp.z); }
+    }
+    for (; ri < this.rings.length; ri++) this.rings[ri].visible = false;
     // camera
     const target = b.state === 'held' ? g.ps[b.owner] : b;
     const tx = target.x, tz = target.z;
     this.camX += (tx - this.camX) * Math.min(1, dt * 2.5);
     const cam = this.camera;
-    if (this.camMode === 'broadcast') {
+    if (this.camMode === 'intro') { // slow orbit for the pregame introductions
+      this.orbit = (this.orbit || 0) + dt * 0.12;
+      cam.position.set(Math.cos(this.orbit) * 17, 7, Math.sin(this.orbit) * 13); cam.lookAt(0, 1.2, 0);
+      this.camYaw = 0;
+    } else if (this.camMode === 'broadcast') {
       const cx = g.half ? Math.max(tx * 0.6, 4) : this.camX * 0.85;
       cam.position.set(cx, 8.2, W2 + 10.5); cam.lookAt(cx, 1.0, tz * 0.3);
       this.camYaw = 0;

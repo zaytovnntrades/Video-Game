@@ -21,7 +21,8 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 export class Game {
   // sides: [{ name, abbr, color, color2, players: [player data], lineup?: [indexes] }]
-  constructor({ sides, rules, seed = 1, difficulty = 'allstar', humans = [] }) {
+  // controllers: { side: number of human controllers } (2 = co-op on one team)
+  constructor({ sides, rules, seed = 1, difficulty = 'allstar', humans = [], controllers = {} }) {
     this.rules = rules;
     this.R = mulberry32(seed >>> 0);
     this.diff = M.DIFFICULTY[difficulty] || M.DIFFICULTY.allstar;
@@ -31,10 +32,12 @@ export class Game {
     this.tick = 0; this.time = 0;
     this.events = [];
     this.ps = [];
-    this.sides = sides.map((s, i) => ({ i, name: s.name, abbr: s.abbr || s.name.slice(0, 3).toUpperCase(), color: s.color || '#c0392b', color2: s.color2 || '#ffffff', score: 0, teamFouls: 0, roster: [], onCourt: [], human: this.humans.has(i), needClear: false, ctrl: -1, input: blankInput(), prev: blankInput() }));
+    this.sides = sides.map((s, i) => ({ i, name: s.name, abbr: s.abbr || s.name.slice(0, 3).toUpperCase(), color: s.color || '#c0392b', color2: s.color2 || '#ffffff', score: 0, teamFouls: 0, roster: [], onCourt: [], human: this.humans.has(i), needClear: false, ctrl: -1, input: blankInput(), prev: blankInput(), nh: this.humans.has(i) ? controllers[i] || 1 : 0, ctrls: [], inputs: [], prevs: [] }));
     sides.forEach((s, si) => {
       const size = rules.teamSize || Math.min(5, s.players.length);
-      const lineup = s.lineup || s.players.map((_, k) => k).slice(0, size);
+      const ORDER = ['PG', 'SG', 'SF', 'PF', 'C'];
+      // starters in position order, so matchups line up man-to-man
+      const lineup = (s.lineup || s.players.map((_, k) => k).slice(0, size)).slice().sort((a, b) => ORDER.indexOf(s.players[a].pos) - ORDER.indexOf(s.players[b].pos));
       s.players.forEach((p, k) => {
         const pl = {
           id: this.ps.length, side: si, p: { ...p, mult: this.humans.has(si) ? 1 : this.diff.cpu },
@@ -117,7 +120,7 @@ export class Game {
       this.shotClock = this.rules.shotClock;
       if (this.half && this.rules.checkBall) { this.sides[pl.side].needClear = !this.isThree(pl.x, pl.z, pl.side); }
     }
-    if (this.sides[pl.side].human) this.sides[pl.side].ctrl = pl.id;
+    if (this.sides[pl.side].nh === 1) this.sides[pl.side].ctrl = pl.id;
   }
 
   turnover(pl, why) {
@@ -217,7 +220,7 @@ export class Game {
     for (const s of this.sides) {
       for (let k = 0; k < s.onCourt.length; k++) {
         const pl = this.ps[s.onCourt[k]];
-        if (!pl.out && pl.stamina > 0.42) continue;
+        if (!pl.out && (pl.stamina > 0.42 || (this.autoSubsOff || []).includes(s.i))) continue; // manual-only teams still replace foul-outs
         const bench = s.roster.map((id) => this.ps[id]).filter((b) => !b.onCourt && !b.out && b.stamina > 0.7);
         if (!bench.length) continue;
         const same = bench.filter((b) => b.p.pos === pl.p.pos);
@@ -225,6 +228,7 @@ export class Game {
         pl.onCourt = false; pick.onCourt = true; pick.x = pl.x; pick.z = pl.z; pick.vx = pick.vz = 0; pick.act = null;
         s.onCourt[k] = pick.id;
         if (s.ctrl === pl.id) s.ctrl = pick.id;
+        s.ctrls = s.ctrls.map((id) => (id === pl.id ? pick.id : id));
         this.emit({ t: 'sub', side: s.i, out: pl.id, in: pick.id });
       }
     }
@@ -244,7 +248,11 @@ export class Game {
   step(inputs = {}) {
     if (this.over) return;
     this.tick++; this.time += DT;
-    for (const s of this.sides) { s.prev = s.input; s.input = inputs[s.i] || blankInput(); }
+    for (const s of this.sides) {
+      const raw = inputs[s.i], arr = Array.isArray(raw) ? raw : [raw || blankInput()];
+      s.prevs = s.inputs; s.inputs = Array.from({ length: Math.max(1, s.nh) }, (_, k) => arr[k] || blankInput());
+      s.prev = s.prevs[0] || blankInput(); s.input = s.inputs[0];
+    }
     if (this.phase === 'dead') {
       this.deadT -= DT;
       this.movePlayers(DT, true);
@@ -272,9 +280,13 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- control: humans and CPU
+  // which human controller (index) drives this player, or -1
+  ctrlOf(pl) { const s = this.sides[pl.side]; if (!s.human) return -1; return s.nh > 1 ? s.ctrls.indexOf(pl.id) : s.ctrl === pl.id ? 0 : -1; }
+
   control() {
     for (const s of this.sides) {
       if (!s.human) continue;
+      if (s.nh > 1) { this.coopControl(s); continue; }
       const team = this.onCourt(s.i);
       const h = this.holder();
       if (h && h.side === s.i) s.ctrl = h.id;
@@ -289,9 +301,23 @@ export class Game {
     for (const pl of this.ps) {
       if (!pl.onCourt) continue;
       const s = this.sides[pl.side];
-      if (s.human && s.ctrl === pl.id) this.humanIntent(pl, s.input, s.prev);
+      const k = this.ctrlOf(pl);
+      if (k >= 0) this.humanIntent(pl, s.inputs[k] || blankInput(), (s.prevs && s.prevs[k]) || blankInput());
       else pl.intent = think(this, pl);
     }
+  }
+
+  // co-op: each controller keeps its own player; SWITCH takes the free teammate nearest the ball
+  coopControl(s) {
+    const team = this.onCourt(s.i), b = this.ball;
+    s.ctrls = s.ctrls.filter((id) => team.some((p) => p.id === id));
+    const free = () => team.filter((p) => !s.ctrls.includes(p.id)).sort((a, c) => hyp(a.x - b.x, a.z - b.z) - hyp(c.x - b.x, c.z - b.z));
+    while (s.ctrls.length < Math.min(s.nh, team.length)) s.ctrls.push(free()[0].id);
+    for (let k = 0; k < s.ctrls.length; k++) {
+      const inp = s.inputs[k], prev = (s.prevs && s.prevs[k]) || blankInput();
+      if (inp && inp.swap && !prev.swap && free().length) s.ctrls[k] = free()[0].id;
+    }
+    s.ctrl = s.ctrls[0];
   }
 
   humanIntent(pl, inp, prev) {
@@ -367,7 +393,7 @@ export class Game {
       if (sp > 0.4) pl.face = Math.atan2(pl.vx, pl.vz);
       else if (!dead) { const b = this.ball; pl.face = this.ball.owner === pl.id ? Math.atan2(this.hoopX(pl.side) - pl.x, -pl.z) : Math.atan2(b.x - pl.x, b.z - pl.z); }
       // stay on the floor (only the ball carrier can step out; AI never aims outside)
-      const human = this.sides[pl.side].human && this.sides[pl.side].ctrl === pl.id;
+      const human = this.ctrlOf(pl) >= 0;
       if (!(human && this.ball.owner === pl.id)) { pl.z = clamp(pl.z, -W2 + 0.3, W2 - 0.3); pl.x = this.half ? clamp(pl.x, -1, L2 - 0.3) : clamp(pl.x, -L2 + 0.3, L2 - 0.3); }
     }
     // bodies don't overlap (this is also what makes screens work)

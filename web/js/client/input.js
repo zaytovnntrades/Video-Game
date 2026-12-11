@@ -42,22 +42,27 @@ export class Input {
     for (const [k, , a, d] of BTNS) { const b = this.btnEls[k]; b.textContent = off ? a : d; b.style.visibility = (off ? a : d) ? '' : 'hidden'; }
     // on defense SHOOT=block (jump) and MOVE=steal
   }
-  // camera yaw maps the stick to world directions; returns the engine input
-  read(camYaw = 0) {
+  static pads() { return (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(Boolean); }
+
+  // camera yaw maps the stick to world directions; returns the engine input.
+  // slot 0 = touch + keyboard + first controller, slot 1 = second controller
+  read(camYaw = 0, slot = 0, offense = this.off) {
     const inp = blankInput();
     if (!this.enabled) return inp;
-    let x = this.stick.x, y = this.stick.y;
-    for (const code of this.keys) { const m = KEYS[code]; if (Array.isArray(m)) { if (m[0] === 'x') x += m[1]; else y += m[1]; } else if (m) inp[m] = true; }
-    for (const k of Object.keys(this.touch)) if (this.touch[k]) inp[k] = true;
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    for (const p of pads) {
-      if (!p) continue;
+    let x = 0, y = 0;
+    if (slot === 0) {
+      x = this.stick.x; y = this.stick.y;
+      for (const code of this.keys) { const m = KEYS[code]; if (Array.isArray(m)) { if (m[0] === 'x') x += m[1]; else y += m[1]; } else if (m) inp[m] = true; }
+      for (const k of Object.keys(this.touch)) if (this.touch[k]) inp[k] = true;
+    }
+    const pad = Input.pads()[slot];
+    for (const p of pad ? [pad] : []) {
       if (Math.hypot(p.axes[0], p.axes[1]) > 0.2) { x = p.axes[0]; y = -p.axes[1]; }
       const b = (i) => p.buttons[i]?.pressed;
       if (b(2)) inp.shoot = true; if (b(0)) inp.pass = true; if (b(1)) inp.move = true; if (b(3)) inp.jump = true;
       if (b(7) || b(5)) inp.sprint = true; if (b(4)) inp.swap = true; if (b(6)) inp.steal = true;
     }
-    if (!this.off) { if (inp.shoot) inp.jump = true; if (inp.move) inp.steal = true; }
+    if (!offense) { if (inp.shoot) inp.jump = true; if (inp.move) inp.steal = true; }
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     // screen right/up -> world, given the camera's facing yaw
     const c = Math.cos(camYaw), s = Math.sin(camYaw);

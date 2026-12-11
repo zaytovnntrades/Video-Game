@@ -2,7 +2,17 @@
 
 A customizable 3D basketball game for iOS and the web: **Exhibition**, **Streetball** (1v1, 3v3, 5v5, 21) and **The Era** (high school → college → pro career). All teams, players and schools are fictional.
 
-## Status (stage 1 of 5)
+## Status (stage 2 of 5)
+
+**Exhibition** is now complete for this stage:
+- **Setup:** any of the 20 teams, a random matchup, or a brand-new league of 20.
+- **Rosters:** full rosters with player cards showing all 26 ratings, size, wingspan, hand and playstyle perk. Set your starting lineup, which is saved per team.
+- **Rules and formats:** 5v5 (Pro, College or High School rules), or 3v3 / 1v1 half court.
+- **Custom rules:** shot clock on/off, foul-outs, overtime length, target score, 1s & 2s or 2s & 3s, and make-it-take-it.
+- **Players:** 1 player, 2P versus or 2P co-op with two controllers.
+- **Game:** pregame introductions with both starting fives, then tip-off. Substitutions are automatic and also manual from the pause menu (auto can be switched off). Final box score with team totals and player of the game.
+
+## Stage 1
 
 - **Engine (done, tested):** one 60 Hz simulation for every mode. It covers:
   - ball states, with each shot decided at release from attributes, distance, contest, fatigue and timing
