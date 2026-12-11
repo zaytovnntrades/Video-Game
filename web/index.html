@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#10131c">
+<title>All-Star Basketball Universe</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui">
+  <section class="screen" id="title">
+    <div class="logo"><small>A complete basketball universe</small><h1>ALL-STAR<br>BASKETBALL<br><span>UNIVERSE</span></h1></div>
+    <p class="tap">Tap to start</p>
+  </section>
+
+  <section class="screen" id="menu" hidden>
+    <div class="menu">
+      <div class="modes">
+        <button class="mode" data-go="exhibition"><b>EXHIBITION</b><small>20 teams · 5v5 · 3v3 · 1v1</small></button>
+        <button class="mode soon" disabled><b>STREETBALL</b><small>Playgrounds, tournaments &amp; 21 — next stage</small></button>
+        <button class="mode soon" disabled><b>THE ERA</b><small>High school → college → pro career — coming stage</small></button>
+      </div>
+      <div class="extras">
+        <button disabled>Player Creation</button><button disabled>Team Management</button><button disabled>Player Collection</button>
+        <button data-go="settings">Settings</button><button disabled>Statistics</button><button disabled>Achievements</button><button disabled>Training Facility</button>
+        <button data-go="howto">How to Play</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" id="exhibition" hidden>
+    <div class="panel wide">
+      <div class="head"><button class="back" data-go="menu">‹ Back</button><h2>Exhibition</h2><button id="btn-random" class="chip">🎲 Random matchup</button></div>
+      <div class="cols">
+        <div><h3>Home</h3><div id="ex-home" class="teams"></div></div>
+        <div><h3>Away</h3><div id="ex-away" class="teams"></div></div>
+        <div class="opts">
+          <h3>Format</h3><div id="ex-format" class="chips"></div>
+          <h3>Rules (5v5)</h3><div id="ex-rules" class="chips"></div>
+          <h3 id="ex-min-label">Quarter length</h3><div id="ex-min" class="chips"></div>
+          <h3>Difficulty</h3><div id="ex-diff" class="chips"></div>
+          <h3>Control</h3><div id="ex-ctrl" class="chips"></div>
+          <button class="big accent" id="btn-tip">Tip Off</button>
+          <div id="ex-roster"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" id="howto" hidden>
+    <div class="panel">
+      <div class="head"><button class="back" data-go="menu">‹ Back</button><h2>How to Play</h2></div>
+      <table class="keys">
+        <tr><th>Stick / WASD</th><td>Move (screen-relative).</td></tr>
+        <tr><th>SHOOT / J</th><td>Hold to rise, <b>let go at the top</b> — the meter's line is the perfect release. Near the rim it's a layup or dunk.</td></tr>
+        <tr><th>PASS / K</th><td>Pass toward the stick direction (or to the most open teammate).</td></tr>
+        <tr><th>MOVE / L</th><td>Dribble move (crossover, spin, step-back) — can break a defender's ankles.</td></tr>
+        <tr><th>SPRINT / Shift</th><td>Run faster, burns energy.</td></tr>
+        <tr><th>Defense</th><td>BLOCK (J/Space) jumps to contest · STEAL (L/E) reaches · SWITCH (Q) changes player.</td></tr>
+        <tr><th>C / Esc</th><td>Change camera · pause.</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="screen" id="settings" hidden>
+    <div class="panel">
+      <div class="head"><button class="back" data-go="menu">‹ Back</button><h2>Settings</h2></div>
+      <label class="row"><span>Volume</span><input id="set-vol" type="range" min="0" max="1" step="0.05"></label>
+      <p class="dim">Difficulty and game length are chosen per game. More settings arrive with later stages.</p>
+    </div>
+  </section>
+
+  <section class="screen" id="game" hidden>
+    <div class="score">
+      <span class="team" id="hud-a">HOM</span><b id="hud-sa">0</b><i id="hud-poss-a" class="poss"></i>
+      <span class="clock"><em id="hud-per">Q1</em><b id="hud-clock">3:00</b></span>
+      <i id="hud-poss-b" class="poss"></i><b id="hud-sb">0</b><span class="team" id="hud-b">AWY</span>
+      <span class="shot" id="hud-shot">24</span>
+      <button id="btn-pause">II</button>
+    </div>
+    <div id="hud-ctrl" class="ctrl"></div>
+    <div id="meter" class="meter" hidden><i></i><b></b></div>
+  </section>
+
+  <section class="screen" id="pause" hidden>
+    <div class="panel center"><h2>Timeout</h2><button class="big accent" id="btn-resume">Resume</button><button class="big" id="btn-cam">Camera</button><button class="big" id="btn-quit">Quit to Menu</button></div>
+  </section>
+
+  <section class="screen" id="results" hidden>
+    <div class="panel wide"><h2>Final</h2><div id="res-score" class="final"></div><div id="res-box" class="boxes"></div>
+      <div class="row2"><button class="big accent" id="btn-again">Rematch</button><button class="big" id="btn-menu">Menu</button></div></div>
+  </section>
+
+  <div id="banner"></div><div id="pop"></div>
+  <div id="nogl" hidden><h2>WebGL2 needed</h2><p>Please update your browser or iOS.</p></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

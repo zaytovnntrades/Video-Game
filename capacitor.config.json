@@ -1,0 +1,6 @@
+{
+  "appId": "com.allstarbasketballuniverse.game",
+  "appName": "All-Star Basketball Universe",
+  "webDir": "web",
+  "ios": { "contentInset": "never", "backgroundColor": "#10131c", "scrollEnabled": false }
+}
