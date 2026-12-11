@@ -16,7 +16,8 @@ function spot(g, pl, k, team) {
   let [r, a] = team.length >= 4 ? SPOTS5[pl.p.pos] || [6.5, (k - 2) * 0.6] : SPOTS3[k % 3];
   if (team.length >= 4) { // two players with the same position: mirror the second one
     const same = team.filter((t) => t.p.pos === pl.p.pos);
-    if (same.length > 1 && same.indexOf(pl) === 1) a = -a;
+    const i = same.indexOf(pl); // 2nd mirrors, 3rd+ fan out (crews can stack a position)
+    if (i === 1) a = -a; else if (i > 1) a = clamp(a + (i % 2 ? 0.75 : -0.75) * Math.ceil(i / 2), -1.45, 1.45);
   }
   r = Math.max(r, a !== 0 && Math.abs(a) > 1.2 ? 6.6 : r);
   return { x: hx - sgn * Math.cos(a) * r, z: Math.sin(a) * r };

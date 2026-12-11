@@ -18,7 +18,8 @@ export const DIFFICULTY = {
 export const DIFFICULTY_KEYS = Object.keys(DIFFICULTY);
 
 // effective attribute: rating x skill multiplier (CPU difficulty), fatigue applied by callers
-export const att = (p, k) => clamp(p.a[k] * (p.mult || 1), 25, 110);
+// boost cards add a temporary flat bonus (p.bst) on top
+export const att = (p, k) => clamp(p.a[k] * (p.mult || 1) + (p.bst ? p.bst[k] || 0 : 0), 25, 115);
 
 // ---- movement
 export function maxSpeed(p, sprint, stamina = 1) {

@@ -9,6 +9,8 @@ import { COURT } from './rules.js';
 import * as M from './model.js';
 import { mulberry32 } from './rng.js';
 import { think } from './ai.js';
+import { BOOSTS, BOOST_COOLDOWN, cpuDeck } from './boosts.js';
+import { ATTR_KEYS } from './players.js';
 
 export const DT = 1 / 60;
 const L2 = COURT.length / 2, W2 = COURT.width / 2;
@@ -22,7 +24,10 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export class Game {
   // sides: [{ name, abbr, color, color2, players: [player data], lineup?: [indexes] }]
   // controllers: { side: number of human controllers } (2 = co-op on one team)
-  constructor({ sides, rules, seed = 1, difficulty = 'allstar', humans = [], controllers = {} }) {
+  // cards: true turns boost cards on. decks: { side: [boost ids] } (sides without one get
+  // a CPU deck sized by difficulty); manualCards: sides whose cards are played through
+  // useBoost() (the human, or Manage mode) instead of by the CPU.
+  constructor({ sides, rules, seed = 1, difficulty = 'allstar', humans = [], controllers = {}, cards = false, decks = {}, manualCards = humans }) {
     this.rules = rules;
     this.R = mulberry32(seed >>> 0);
     this.diff = M.DIFFICULTY[difficulty] || M.DIFFICULTY.allstar;
@@ -48,6 +53,13 @@ export class Game {
       });
       for (const k of lineup) { const pl = this.ps[this.sides[si].roster[k]]; pl.onCourt = true; this.sides[si].onCourt.push(pl.id); }
     });
+    this.cards = cards;
+    for (const s of this.sides) {
+      const ids = !cards ? [] : decks[s.i] || cpuDeck(this.R, difficulty);
+      s.deck = ids.filter((id) => BOOSTS[id]).slice(0, 4).map((id) => ({ id, used: false }));
+      s.autoCards = cards && !manualCards.includes(s.i);
+      s.boostCD = 0; s.active = [];
+    }
     this.period = 1;
     this.clock = rules.periodMinutes > 0 ? rules.periodMinutes * 60 : Infinity;
     this.shotClock = rules.shotClock;
@@ -253,6 +265,7 @@ export class Game {
       s.prevs = s.inputs; s.inputs = Array.from({ length: Math.max(1, s.nh) }, (_, k) => arr[k] || blankInput());
       s.prev = s.prevs[0] || blankInput(); s.input = s.inputs[0];
     }
+    if (this.cards) this.stepBoosts(); // boosts run on real time, through dead balls too
     if (this.phase === 'dead') {
       this.deadT -= DT;
       this.movePlayers(DT, true);
@@ -277,6 +290,46 @@ export class Game {
     this.updateBall(DT);
     this.checkViolations();
     if (this.clock === 0 && this.ball.state !== 'shot' && this.phase === 'live') this.endPeriod();
+  }
+
+  // ---------------------------------------------------------------- boost cards
+  canBoost(side, slot) { const s = this.sides[side], c = s?.deck[slot]; return !!c && !c.used && s.boostCD <= 0 && !this.over; }
+  useBoost(side, slot) {
+    if (!this.canBoost(side, slot)) return false;
+    const s = this.sides[side], c = s.deck[slot], B = BOOSTS[c.id];
+    c.used = true; s.boostCD = BOOST_COOLDOWN;
+    if (B.energy) for (const pl of this.onCourt(side)) pl.stamina = Math.min(1, pl.stamina + B.energy);
+    if (B.secs > 0) { s.active.push({ id: c.id, t: B.secs }); this.applyBoosts(s); }
+    this.emit({ t: 'boost', side, id: c.id });
+    return true;
+  }
+  applyBoosts(s) {
+    const bst = {};
+    for (const e of s.active) { const B = BOOSTS[e.id]; for (const k of ATTR_KEYS) { const v = (B.bonus?.[k] || 0) + (B.all || 0); if (v) bst[k] = (bst[k] || 0) + v; } }
+    const any = Object.keys(bst).length ? bst : null;
+    for (const id of s.roster) this.ps[id].p.bst = any;
+  }
+  stepBoosts() {
+    for (const s of this.sides) {
+      if (s.boostCD > 0) s.boostCD -= DT;
+      if (s.active.length) {
+        for (const e of s.active) e.t -= DT;
+        const n = s.active.length; s.active = s.active.filter((e) => e.t > 0);
+        if (s.active.length !== n) { this.applyBoosts(s); this.emit({ t: 'boostEnd', side: s.i }); }
+      }
+      // the CPU plays its cards when it is behind or the game is on the line
+      if (!s.autoCards || s.boostCD > 0 || this.tick % 30 || !s.deck.some((c) => !c.used)) continue;
+      const best = Math.max(...this.sides.filter((o) => o !== s).map((o) => o.score));
+      const behind = best - s.score;
+      const late = this.clock !== Infinity ? this.period >= this.rules.periods && this.clock < this.rules.periodMinutes * 60 * 0.4 : best >= this.rules.winScore * 0.6;
+      const tired = this.onCourt(s.i).reduce((a, p) => a + p.stamina, 0) / Math.max(1, s.onCourt.length) < 0.6;
+      const pr = behind >= 4 ? 0.12 : late && behind >= -3 ? 0.1 : tired ? 0.05 : 0.004;
+      if (this.R() >= pr) continue;
+      let slot = s.deck.findIndex((c) => !c.used && tired && BOOSTS[c.id].energy);
+      if (slot < 0) slot = s.deck.findIndex((c) => !c.used && !BOOSTS[c.id].energy);
+      if (slot < 0) slot = s.deck.findIndex((c) => !c.used);
+      this.useBoost(s.i, slot);
+    }
   }
 
   // ---------------------------------------------------------------- control: humans and CPU
