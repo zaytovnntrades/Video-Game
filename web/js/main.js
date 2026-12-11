@@ -28,6 +28,7 @@ class App {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, context: gl, antialias: true });
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
     const saved = loadSave();
     this.save = saved || { v: SAVE_VERSION, leagueSeed: 2026, lineups: {}, settings: { volume: 0.7, difficulty: 'allstar', minutes: 3, camera: 'broadcast', autoSubs: true } };
     this.save.lineups ||= {};
@@ -211,7 +212,7 @@ class App {
     else if (ex.players === 'coop') { humans = [0]; controllers = { 0: 2 }; }
     else humans = ex.control === 'home' ? [0] : ex.control === 'away' ? [1] : [];
     this.game = new Game({ sides: [side(home), side(away)], rules: this.buildRules(), seed: (Math.random() * 1e9) | 0, difficulty: this.save.settings.difficulty, humans, controllers });
-    this.view = new CourtView(this.renderer, this.game);
+    this.view = new CourtView(this.renderer, this.game, { venue: 'arena', pmrem: this.pmrem });
     this.resize();
     $('#hud-a').textContent = home.abbr; $('#hud-b').textContent = away.abbr;
     $('#hud-a').style.background = home.color; $('#hud-b').style.background = away.color;
@@ -288,11 +289,11 @@ class App {
       const pl = e.who != null ? g.ps[e.who] : null;
       switch (e.t) {
         case 'score':
-          this.view.swish(e.side); this.sfx.play('swish'); this.sfx.play(e.pts >= 3 || e.kind.includes('Dunk') ? 'big' : 'cheer');
+          this.view.swish(e.side); this.view.cheer(e.pts >= 3 || e.kind.includes('Dunk') ? 1 : 0.6); this.sfx.play('swish'); this.sfx.play(e.pts >= 3 || e.kind.includes('Dunk') ? 'big' : 'cheer');
           this.pop(e.kind.includes('Dunk') ? 'SLAM!' : e.three ? `${pl.p.name.split(' ')[1]} FROM DEEP!` : `+${e.pts} ${pl.p.name.split(' ')[1]}`);
           break;
         case 'miss': this.sfx.play('rim'); break;
-        case 'block': this.sfx.play('board'); this.pop('REJECTED!'); break;
+        case 'block': this.sfx.play('board'); this.view.cheer(0.9); this.pop('REJECTED!'); break;
         case 'steal': this.pop('STEAL!'); break;
         case 'shook': this.pop('ANKLES!'); break;
         case 'foul': this.sfx.play('whistle'); this.pop(e.shooting ? 'SHOOTING FOUL' : 'FOUL'); break;
