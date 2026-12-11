@@ -1,7 +1,7 @@
 {
-  "name": "aura-ascendants",
+  "name": "all-star-basketball-universe",
   "version": "0.1.0",
-  "description": "Aura Ascendants: a 3D arena fighter for iOS with deep character customization.",
+  "description": "All-Star Basketball Universe: a customizable 3D basketball game (exhibition, streetball, career).",
   "private": true,
   "type": "module",
   "scripts": {
