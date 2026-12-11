@@ -36,7 +36,9 @@ export class Game {
   // cards: true turns boost cards on. decks: { side: [boost ids] } (sides without one get
   // a CPU deck sized by difficulty); manualCards: sides whose cards are played through
   // useBoost() (the human, or Manage mode) instead of by the CPU.
-  constructor({ sides, rules, seed = 1, difficulty = 'allstar', humans = [], controllers = {}, cards = false, decks = {}, manualCards = humans }) {
+  // lock: { side: player index } — career mode: that human only ever controls their own player,
+  // who is never auto-subbed for fatigue (fouling out still ends their night)
+  constructor({ sides, rules, seed = 1, difficulty = 'allstar', humans = [], controllers = {}, cards = false, decks = {}, manualCards = humans, lock = {} }) {
     this.rules = rules;
     this.R = mulberry32(seed >>> 0);
     this.diff = M.DIFFICULTY[difficulty] || M.DIFFICULTY.allstar;
@@ -61,6 +63,10 @@ export class Game {
         this.ps.push(pl); this.sides[si].roster.push(pl.id);
       });
       for (const k of lineup) { const pl = this.ps[this.sides[si].roster[k]]; pl.onCourt = true; this.sides[si].onCourt.push(pl.id); }
+      if (lock[si] != null) { // career: your player always starts the game you play
+        const S = this.sides[si], id = S.roster[lock[si]], me = this.ps[id]; S.lockId = id;
+        if (!me.onCourt) { const k = Math.max(0, S.onCourt.findIndex((o) => this.ps[o].p.pos === me.p.pos)); this.ps[S.onCourt[k]].onCourt = false; S.onCourt[k] = id; me.onCourt = true; }
+      }
     });
     this.cards = cards;
     for (const s of this.sides) {
@@ -141,7 +147,7 @@ export class Game {
       this.shotClock = this.rules.shotClock;
       if (this.half && this.rules.checkBall) { this.sides[pl.side].needClear = !this.isThree(pl.x, pl.z, pl.side); }
     }
-    if (this.sides[pl.side].nh === 1) this.sides[pl.side].ctrl = pl.id;
+    if (this.sides[pl.side].nh === 1 && this.sides[pl.side].lockId == null) this.sides[pl.side].ctrl = pl.id;
   }
 
   turnover(pl, why) {
@@ -241,14 +247,14 @@ export class Game {
     for (const s of this.sides) {
       for (let k = 0; k < s.onCourt.length; k++) {
         const pl = this.ps[s.onCourt[k]];
-        if (!pl.out && (pl.stamina > 0.42 || (this.autoSubsOff || []).includes(s.i))) continue; // manual-only teams still replace foul-outs
+        if (!pl.out && (pl.stamina > 0.42 || pl.id === s.lockId || (this.autoSubsOff || []).includes(s.i))) continue; // manual-only teams still replace foul-outs
         const bench = s.roster.map((id) => this.ps[id]).filter((b) => !b.onCourt && !b.out && b.stamina > 0.7);
         if (!bench.length) continue;
         const same = bench.filter((b) => b.p.pos === pl.p.pos);
         const pick = (same.length ? same : bench).sort((a, b) => b.p.ovr * b.stamina - a.p.ovr * a.stamina)[0];
         pl.onCourt = false; pick.onCourt = true; pick.x = pl.x; pick.z = pl.z; pick.vx = pick.vz = 0; pick.act = null;
         s.onCourt[k] = pick.id;
-        if (s.ctrl === pl.id) s.ctrl = pick.id;
+        if (s.ctrl === pl.id) s.ctrl = s.lockId != null ? -1 : pick.id;
         s.ctrls = s.ctrls.map((id) => (id === pl.id ? pick.id : id));
         this.emit({ t: 'sub', side: s.i, out: pl.id, in: pick.id });
       }
@@ -349,6 +355,7 @@ export class Game {
     for (const s of this.sides) {
       if (!s.human) continue;
       if (s.nh > 1) { this.coopControl(s); continue; }
+      if (s.lockId != null) { s.ctrl = this.ps[s.lockId].onCourt ? s.lockId : -1; continue; }
       const team = this.onCourt(s.i);
       const h = this.holder();
       if (h && h.side === s.i) s.ctrl = h.id;

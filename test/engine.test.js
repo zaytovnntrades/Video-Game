@@ -189,3 +189,12 @@ test('lineups: chosen starters take the floor in position order; manual subs wor
   assert.ok(g.ps[bench].onCourt && !g.ps[out].onCourt);
   assert.ok(!g.substitute(0, out, bench), 'cannot sub a player who is already in');
 });
+
+test('career lock: the human only controls their own player, who is never subbed for fatigue', () => {
+  const T = generateTeams(5);
+  const g = new Game({ sides: [T[0], T[1]], rules: makeRules('highschool', { periodMinutes: 2 }), seed: 9, humans: [0], lock: { 0: 8 } });
+  const me = g.sides[0].roster[8];
+  assert.ok(g.ps[me].onCourt, 'locked player starts');
+  for (let i = 0; i < 60 * 200 && !g.over; i++) { g.step({ 0: blankInput() }); assert.ok([me, -1].includes(g.sides[0].ctrl), "never controls a teammate"); }
+  assert.ok(g.ps[me].onCourt || g.ps[me].out, 'still on the floor unless fouled out');
+});
