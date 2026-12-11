@@ -62,10 +62,26 @@ function numberTexture(num, fg, bg) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// cel-shading ramp shared by every cartoon athlete (3 flat tones)
+let RAMP = null;
+function ramp() {
+  if (RAMP) return RAMP;
+  RAMP = new THREE.DataTexture(new Uint8Array([90, 175, 255]), 3, 1, THREE.RedFormat);
+  RAMP.minFilter = RAMP.magFilter = THREE.NearestFilter; RAMP.needsUpdate = true;
+  return RAMP;
+}
+// black ink outline: the same skinned mesh drawn inside-out, pushed out along its normals
+function inkMaterial(width) {
+  const m = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide });
+  m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>\n\ttransformed += normalize(objectNormal) * ${width.toFixed(4)};`); };
+  return m;
+}
+
 // kit: { jersey, trim, shorts, style: 'pro' | 'tee' | 'tank' | 'shirtless' | 'hoodie' }
 export class Athlete {
   constructor(p, kit) {
     this.p = p;
+    const toon = (this.toon = Athlete.style !== 'real'); // cartoon big-head look (default) or realistic
     const h = p.height || 1.98, S = h / 1.98, bmi = (p.weight || 100) / (h * h);
     const bw = Math.max(0.85, Math.min(1.35, 0.6 + bmi / 60)); // build from weight/height
     const L = p.look || {}, skin = C(L.skin || '#b07a4f'), hairC = C(L.hairColor || '#1a1412');
@@ -102,18 +118,21 @@ export class Athlete {
       B.tube(armP.map(([t, r]) => ({ c: [sh.x + (t > 0 ? -s * 0.012 : 0), sh.y + t, sh.z], rx: r * Math.sqrt(bw) * 1.05, rz: r * Math.sqrt(bw), w: chain(t, aJ, 0.05), col: t > sleeve ? (style === 'shirtless' ? skin : jersey) : (sleeves && s > 0 && t < -0.05) ? C('#111111') : (L.accessory === 2 && t < -0.52 && t > -0.6) ? trim : skin })), 12);
       // hand
       const hd = wp('hand' + k);
-      B.rigid(new THREE.SphereGeometry(0.048, 10, 8), M4(hd.x, hd.y - 0.05, hd.z, 0, 0, 0, 1, 1.2, 0.7), BI('hand' + k), skin);
+      const hs = toon ? 1.45 : 1;
+      B.rigid(new THREE.SphereGeometry(0.048 * hs, 10, 8), M4(hd.x, hd.y - 0.05 * hs, hd.z, 0, 0, 0, 1, 1.2, 0.7), BI('hand' + k), skin);
     }
     // legs: baggy shorts to the knee, socks, shoes
     const legP = [[0.08, 0.1], [0, 0.104], [-0.12, 0.098], [-0.26, 0.086], [-0.4, 0.07], [-0.48, 0.062], [-0.56, 0.066], [-0.66, 0.066], [-0.78, 0.052], [-0.88, 0.042], [-0.95, 0.04]];
     for (const s of [1, -1]) {
       const k = s > 0 ? 'L' : 'R', th = wp('thigh' + k);
       const lJ = [{ t: 0.3, bone: BI('hips') }, { t: 0.03, bone: BI('thigh' + k) }, { t: -0.48, bone: BI('shin' + k) }, { t: -0.95, bone: BI('foot' + k) }];
-      const shortsEnd = style === 'pro' || style === 'tank' ? -0.44 : -0.38;
-      B.tube(legP.map(([t, r]) => ({ c: [th.x, th.y + t, 0], rx: r * bw * (t > shortsEnd ? 1.35 : 1), rz: r * bw * (t > shortsEnd ? 1.35 : 1) * 1.04, w: chain(t, lJ, 0.05), col: t > shortsEnd ? shorts : t < -0.78 ? sock : (L.accessory === 4 && s < 0) ? C('#111111') : (L.accessory === 6 && t < -0.42 && t > -0.56) ? C('#222222') : skin })), 12);
+      const shortsEnd = (style === 'pro' || style === 'tank' ? -0.44 : -0.38) - (toon ? 0.06 : 0);
+      const baggy = toon ? 1.6 : 1.35;
+      B.tube(legP.map(([t, r]) => ({ c: [th.x, th.y + t, 0], rx: r * bw * (t > shortsEnd ? baggy : 1), rz: r * bw * (t > shortsEnd ? baggy : 1) * 1.04, w: chain(t, lJ, 0.05), col: t > shortsEnd ? shorts : t < -0.78 ? sock : (L.accessory === 4 && s < 0) ? C('#111111') : (L.accessory === 6 && t < -0.42 && t > -0.56) ? C('#222222') : skin })), 12);
       const ft = wp('foot' + k);
-      B.rigid(new THREE.SphereGeometry(0.06, 14, 8), M4(ft.x, ft.y - 0.035, ft.z + 0.06, 0, 0, 0, 1.0, 0.75, 2.2), BI('foot' + k), shoe);
-      B.rigid(new THREE.BoxGeometry(0.115, 0.03, 0.3), M4(ft.x, ft.y - 0.075, ft.z + 0.05), BI('foot' + k), C('#f4f4f4'));
+      const fs = toon ? 1.3 : 1; // chunky sneakers in the cartoon look
+      B.rigid(new THREE.SphereGeometry(0.06 * fs, 14, 8), M4(ft.x, ft.y - 0.035, ft.z + 0.06 * fs, 0, 0, 0, 1.0, 0.75, 2.2), BI('foot' + k), shoe);
+      B.rigid(new THREE.BoxGeometry(0.115 * fs, 0.03 * fs, 0.3 * fs), M4(ft.x, ft.y - 0.075, ft.z + 0.05 * fs), BI('foot' + k), C('#f4f4f4'));
       B.rigid(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10), M4(ft.x, ft.y + 0.02, ft.z), BI('foot' + k), shoe);
     }
     // head (stylized), eyes, ears, hair
@@ -123,9 +142,17 @@ export class Athlete {
     B.rigid(new THREE.SphereGeometry(0.075, 14, 10), M4(0, hy - 0.06, 0.04, 0, 0, 0, 0.95, 0.9, 1), HB, skin); // jaw
     for (const s of [-1, 1]) {
       B.rigid(new THREE.SphereGeometry(0.03, 8, 6), M4(s * 0.1, hy, 0, 0, 0, 0, 0.5, 1, 0.8), HB, skin);
-      B.rigid(new THREE.SphereGeometry(0.016, 8, 6), M4(s * 0.04, hy + 0.01, 0.1), HB, C('#f6f6f6'));
-      B.rigid(new THREE.SphereGeometry(0.009, 6, 4), M4(s * 0.04, hy + 0.01, 0.112), HB, C('#1a1210'));
+      if (toon) { // big cartoon eyes, bold brows
+        B.rigid(new THREE.SphereGeometry(0.033, 14, 10), M4(s * 0.04, hy + 0.012, 0.1, 0, s * 0.25, 0, 0.85, 1.2, 0.55), HB, C('#ffffff'));
+        B.rigid(new THREE.SphereGeometry(0.017, 10, 8), M4(s * 0.038, hy + 0.006, 0.116, 0, s * 0.25, 0, 1, 1.2, 0.45), HB, C('#18100c'));
+        B.rigid(new THREE.SphereGeometry(0.0055, 6, 4), M4(s * 0.033, hy + 0.016, 0.124), HB, C('#ffffff'));
+        B.rigid(new THREE.BoxGeometry(0.05, 0.013, 0.02), M4(s * 0.042, hy + 0.058, 0.108, 0.25, s * 0.25, s * 0.22), HB, hairC.clone().lerp(C('#000000'), 0.3));
+      } else {
+        B.rigid(new THREE.SphereGeometry(0.016, 8, 6), M4(s * 0.04, hy + 0.01, 0.1), HB, C('#f6f6f6'));
+        B.rigid(new THREE.SphereGeometry(0.009, 6, 4), M4(s * 0.04, hy + 0.01, 0.112), HB, C('#1a1210'));
+      }
     }
+    if (toon) B.rigid(new THREE.TorusGeometry(0.026, 0.006, 5, 12, Math.PI * 0.8), M4(0.004, hy - 0.045, 0.112, 0.2, 0, Math.PI * 1.1), HB, C('#4a1d16')); // grin
     B.rigid(new THREE.ConeGeometry(0.018, 0.045, 8), M4(0, hy - 0.025, 0.115, Math.PI / 2 + 0.3, 0, 0), HB, skin.clone().multiplyScalar(0.92));
     this.hair(B, L.hair ?? 2, hairC, HB, hy);
     const fh = L.facial || 0;
@@ -134,12 +161,18 @@ export class Athlete {
     if (L.accessory === 1) B.rigid(new THREE.TorusGeometry(0.106, 0.014, 6, 24), M4(0, hy + 0.05, 0.005, Math.PI / 2 + 0.12, 0, 0, 0.92, 1.02, 1), HB, trim);
     if (L.accessory === 5) B.rigid(new THREE.TorusGeometry(0.1, 0.012, 6, 20), M4(0, hy + 0.01, 0.02, 0.05, 0, 0, 0.95, 0.45, 1), HB, C('#222'));
     const geo = B.build();
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
+    const mat = toon ? new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp() }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
     const mesh = (this.mesh = new THREE.SkinnedMesh(geo, mat));
     mesh.castShadow = true; mesh.frustumCulled = false;
     this.body.add(mesh);
     this.root.updateMatrixWorld(true);
     mesh.bind(new THREE.Skeleton(bones));
+    if (toon) {
+      const ink = (this.ink = new THREE.SkinnedMesh(geo, inkMaterial(0.011)));
+      ink.frustumCulled = false; this.body.add(ink); ink.bind(mesh.skeleton, mesh.bindMatrix);
+      // after binding: grow the head (and everything on it) for the big-head look
+      J.head.scale.setScalar(2.1);
+    }
     // jersey numbers ride on the chest bone
     if (style !== 'shirtless') {
       const nm = new THREE.MeshBasicMaterial({ map: numberTexture(p.number ?? 0, '#' + trim.getHexString(), '#' + jersey.getHexString()) });
@@ -208,6 +241,7 @@ export class Athlete {
     this.body.rotation.z = pl.shook > 0 ? Math.sin(g.time * 30) * 0.12 : 0;
   }
 
-  dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); this.numMat?.map.dispose(); this.numMat?.dispose(); this.root.removeFromParent(); }
+  dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); this.ink?.material.dispose(); this.numMat?.map.dispose(); this.numMat?.dispose(); this.root.removeFromParent(); }
 }
 const ZERO = [0, 0, 0];
+Athlete.style = 'cartoon';

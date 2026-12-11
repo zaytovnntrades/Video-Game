@@ -10,6 +10,7 @@ import { CourtView } from './client/render.js';
 import { Input } from './client/input.js';
 import { Sfx } from './client/audio.js';
 import { Portraits } from './client/portrait.js';
+import { Athlete } from './client/athlete.js';
 import './client/street.js';
 import { migrate } from './meta/save.js';
 import { crewTeam, bestLineup } from './meta/collection.js';
@@ -42,6 +43,7 @@ class App {
     this.portraits = new Portraits();
     this.teams = generateTeams(this.save.leagueSeed);
     this.sfx = new Sfx(); this.sfx.setVolume(this.save.settings.volume);
+    Athlete.style = this.save.settings.charStyle;
     this.input = new Input($('#ui')); this.input.show(false);
     this.ex = { home: 0, away: 1, format: 5, rules: 'pro', control: 'home', players: 'solo', custom: { shotClock: 'on', fouls: 'rules', ot: 'rules', target: 15, scoring: 'street', mitt: 'off' } };
     this.menuScene = new THREE.Scene(); this.menuScene.background = new THREE.Color('#10131c');
@@ -432,6 +434,8 @@ class App {
     const s = this.save.settings;
     $('#set-vol').value = s.volume;
     $('#set-vol').oninput = (e) => { s.volume = +e.target.value; this.sfx.setVolume(s.volume); this.persist(); };
+    $('#set-look').value = s.charStyle;
+    $('#set-look').onchange = (e) => { s.charStyle = Athlete.style = e.target.value; this.portraits.cache.clear(); this.persist(); };
   }
 
   loop(t) { const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t; this.frame(dt); requestAnimationFrame((tt) => this.loop(tt)); }

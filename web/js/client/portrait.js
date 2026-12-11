@@ -45,7 +45,8 @@ export class Portraits {
         a.update(fake, g, 1); a.update(fake, g, 1);
         a.root.rotation.y = 0.35;
         const h = job.p.height || 2;
-        this.cam.position.set(0.25, h * 0.86, 2.35); this.cam.lookAt(0, h * 0.8, 0);
+        if (a.toon) { this.cam.position.set(0.32, h * 0.95, 3.05); this.cam.lookAt(0, h * 0.84, 0); } // fit the big head
+        else { this.cam.position.set(0.25, h * 0.86, 2.35); this.cam.lookAt(0, h * 0.8, 0); }
         this.r.render(this.scene, this.cam);
         url = this.r.domElement.toDataURL('image/png');
         a.dispose();
