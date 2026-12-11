@@ -67,15 +67,26 @@ table { border-collapse: collapse; width: 100%; font-size: 12px; } th, td { padd
 #nogl { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--bg); }
 /* touch controls */
 .touch { position: absolute; inset: 0; pointer-events: none; }
-.stickzone { position: absolute; left: 0; top: 20%; bottom: 0; width: 42%; pointer-events: auto; touch-action: none; }
+.stickzone { position: absolute; left: 0; top: 20%; bottom: 0; width: 36%; pointer-events: auto; touch-action: none; }
 .stickbase { position: absolute; left: calc(100px + var(--safe-l)); top: 62%; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: rgba(255, 255, 255, 0.07); border: 2px solid rgba(255, 255, 255, 0.25); opacity: 0.6; } .stickbase.on { opacity: 1; }
 .stickknob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); }
-.btns { position: absolute; right: calc(12px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); width: 230px; height: 200px; pointer-events: none; }
-.btns button { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; width: 68px; height: 68px; padding: 0; font-size: 11px; font-weight: 800; background: rgba(16, 19, 30, 0.6); border: 2px solid rgba(255, 255, 255, 0.45); }
-.btns button.down { background: rgba(255, 255, 255, 0.35); }
-.b-shoot { right: 0; bottom: 56px; width: 82px !important; height: 82px !important; border-color: #ff7a1a !important; }
-.b-pass { right: 88px; bottom: 10px; border-color: #3dc1ff !important; } .b-move { right: 88px; bottom: 96px; border-color: #ffe066 !important; }
-.b-sprint { right: 6px; bottom: 0; width: 54px !important; height: 54px !important; } .b-swap { right: 166px; bottom: 50px; width: 56px !important; height: 56px !important; }
+/* right-hand cluster: SHOOT, PASS, SPRINT + an arc of skill moves (offense); BLOCK, STEAL, SWITCH (defense) */
+.btns { position: absolute; right: calc(10px + var(--safe-r)); bottom: calc(10px + var(--safe-b)); width: 250px; height: 270px; pointer-events: none; }
+.btns button { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; width: 70px; height: 70px; padding: 0; font-size: 11px; font-weight: 800; color: #fff; background: radial-gradient(circle at 50% 35%, rgba(60, 66, 90, 0.75), rgba(12, 14, 22, 0.75)); border: 2px solid rgba(255, 255, 255, 0.45); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45); }
+.btns button.down { background: rgba(255, 255, 255, 0.4); transform: scale(0.94); }
+.b-shoot { right: 0; bottom: 56px; width: 86px !important; height: 86px !important; font-size: 13px !important; border: 3px solid #ff7a1a !important; background: radial-gradient(circle at 50% 35%, rgba(255, 140, 50, 0.6), rgba(90, 30, 0, 0.75)) !important; }
+.b-pass { right: 100px; bottom: 20px; border-color: #3dc1ff !important; background: radial-gradient(circle at 50% 35%, rgba(60, 170, 255, 0.5), rgba(0, 30, 70, 0.75)) !important; }
+.b-move { right: 100px; bottom: 104px; border-color: #ffe066 !important; }
+.b-sprint { right: 16px; bottom: 0; width: 54px !important; height: 54px !important; font-size: 10px !important; } .b-swap { right: 186px; bottom: 62px; width: 56px !important; height: 56px !important; }
+.btns .sk { width: 52px; height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-color: #b78cff; background: radial-gradient(circle at 50% 35%, rgba(150, 100, 255, 0.5), rgba(30, 10, 70, 0.75)); }
+.btns .sk b { font-size: 18px; line-height: 1; } .btns .sk small { font-size: 7.5px; letter-spacing: 0.02em; }
+.sk-cross { right: 0; bottom: 150px; } .sk-behind { right: 30px; bottom: 206px; } .sk-spin { right: 92px; bottom: 214px; } .sk-step { right: 150px; bottom: 176px; } .sk-euro { right: 172px; bottom: 118px; }
+/* teammate icons, bottom centre: position + number; tap = pass (offense) or switch (defense) */
+.mates { position: absolute; left: 50%; transform: translateX(-62%); bottom: calc(10px + var(--safe-b)); display: flex; gap: 8px; pointer-events: none; }
+.mate { pointer-events: auto; touch-action: none; width: 50px; height: 50px; border-radius: 50%; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; color: #fff; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--c) 80%, #fff), color-mix(in srgb, var(--c) 70%, #000)); border: 3px solid rgba(255, 255, 255, 0.8); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5); text-shadow: 0 1px 2px #000; }
+.mate b { font-size: 15px; font-weight: 900; } .mate small { font-size: 9px; opacity: 0.9; }
+.mate.ball { border-color: #ff9a3c; box-shadow: 0 0 12px #ff7a1a; } .mate.me { outline: 3px solid #ffd23c; outline-offset: 2px; } .mate.down { transform: scale(0.9); }
+.stickbase em { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-style: normal; font-size: 10px; font-weight: 800; color: rgba(255, 255, 255, 0.55); }
 @media (hover: hover) and (pointer: fine) { .stickzone { display: none; } .btns { opacity: 0.45; } }
 @media (max-width: 700px) { .cols { grid-template-columns: 1fr 1fr; } .opts { grid-column: span 2; } .menu { flex-direction: column; } .mode { min-height: 22vh; } }
 
@@ -249,3 +260,4 @@ tr.me td { background: rgba(255, 204, 0, 0.15); } .dot { display: inline-block; 
 .pc { isolation: isolate; } .modal { z-index: 20; } .tray { z-index: 3; }
 .reveal .cardgrid { grid-template-columns: repeat(auto-fit, minmax(110px, 140px)); }
 .reveal .panel { max-height: 100%; overflow-y: auto; }
+.btns button, .mate { border-radius: 50% !important; }

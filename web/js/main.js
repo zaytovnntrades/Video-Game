@@ -1,7 +1,7 @@
 // All-Star Basketball Universe: app shell (menus, exhibition setup, lineups, player
 // cards, custom rules, intros, game loop, substitutions, HUD, box scores).
 import * as THREE from '../vendor/three/three.module.js';
-import { Game, DT } from './sim/game.js';
+import { Game, DT, SKILL_MOVES } from './sim/game.js';
 import { makeRules, RULESETS } from './sim/rules.js';
 import { generateTeams, IDENTITIES } from './sim/teams.js';
 import { DIFFICULTY, DIFFICULTY_KEYS } from './sim/model.js';
@@ -329,6 +329,7 @@ class App {
         case 'block': this.sfx.play('board'); this.view.cheer(0.9); this.pop('REJECTED!'); break;
         case 'steal': this.pop('STEAL!'); break;
         case 'shook': this.pop('ANKLES!'); break;
+        case 'move': if (e.chosen && g.ctrlOf(g.ps[e.who]) >= 0) this.pop(SKILL_MOVES[e.kind].name); break;
         case 'foul': this.sfx.play('whistle'); this.pop(e.shooting ? 'SHOOTING FOUL' : 'FOUL'); break;
         case 'fouledOut': this.pop(`${pl.p.name} fouled out`); break;
         case 'sub': if (g.sides[e.side].human) this.pop(`SUB: ${g.ps[e.in].p.name.split(' ')[1]} in`); break;
@@ -401,6 +402,12 @@ class App {
     } else meter.hidden = true;
     const h = g.holder();
     this.input.setOffense(hsIdx != null && g.poss === hsIdx && (!h || h.side === hsIdx));
+    // teammate icons (not in 1v1 / 21): offense shows the others to pass to, defense shows all five to switch to
+    if (hsIdx != null && !g.ffa && g.tick % 3 === 0) {
+      const S = g.sides[hsIdx], off = this.input.off;
+      const team = g.onCourt(hsIdx).filter((q) => !off || q.id !== S.ctrl);
+      this.input.setMates(team.length && S.nh <= 1 ? team.map((q) => ({ id: q.id, pos: q.p.pos, num: q.p.number, color: S.color, ball: g.ball.owner === q.id, me: q.id === S.ctrl })) : []);
+    } else if (g.tick % 3 === 0) this.input.setMates([]);
     $('#hud-ctrl').textContent = cp ? `P1: ${cp.p.name} · ${cp.p.pos} · ${Math.round(cp.stamina * 100)}% energy` : '';
   }
 

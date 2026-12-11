@@ -231,6 +231,17 @@ export class Athlete {
     }
     if (act === 'finish') { const k = this.p.hand === 'L' ? 'L' : 'R'; P['up' + k] = [-2.9, 0, 0]; P['fore' + k] = [-0.2, 0, 0]; P.thighL = [-1.2, 0, 0]; P.shinL = [1.4, 0, 0]; P.thighR = [0.2, 0, 0]; }
     if (act === 'jump' || (pl.y > 0.1 && !act)) { P.upL = [-2.9, 0, 0.1]; P.upR = [-2.9, 0, -0.1]; P.foreL = P.foreR = [-0.1, 0, 0]; }
+    let spin = 0;
+    if (act === 'move') { // signature dribble moves
+      const f = Math.min(1, pl.act.t / 0.32), kd = pl.act.kind, k = this.p.hand === 'L' ? 'L' : 'R', o = k === 'L' ? 'R' : 'L', sw = Math.sin(f * Math.PI);
+      P.spine = [0.4, 0, 0]; P.drop = -0.14;
+      P.thighL = [-0.9, 0, 0.35]; P.shinL = [1.1, 0, 0]; P.thighR = [-0.5, 0, -0.35]; P.shinR = [0.9, 0, 0];
+      if (kd === 'crossover' || kd === 'hesitation') { P['up' + k] = [-0.6, 0, (k === 'L' ? 1 : -1) * (0.3 - sw * 0.9)]; P['fore' + k] = [-1.0, 0, 0]; P['up' + o] = [-0.8, 0, k === 'L' ? -0.6 : 0.6]; }
+      else if (kd === 'behindBack') { P['up' + k] = [0.6 * sw, 0, (k === 'L' ? 1 : -1) * 0.3]; P['fore' + k] = [-1.3 * sw, 0, 0]; P.spine = [0.3, 0.3 * sw, 0]; }
+      else if (kd === 'spin') { spin = f * Math.PI * 2; P['up' + k] = [-0.4, 0, (k === 'L' ? 1 : -1) * 0.8]; P['up' + o] = [-0.6, 0, k === 'L' ? -0.9 : 0.9]; }
+      else if (kd === 'stepBack') { P.spine = [-0.15 * sw, 0, 0]; P.drop = -0.05; P.thighL = [0.3 * sw, 0, 0]; P.thighR = [-0.6, 0, 0]; P['up' + k] = [-0.9, 0, 0]; P['fore' + k] = [-1.2, 0, 0]; }
+      else if (kd === 'euro') { P.thighL = [-1.0 * sw, 0, 0.5]; P.thighR = [-1.0 * (1 - sw), 0, -0.5]; P.upL = P.upR = [-1.2, 0, 0]; P.foreL = P.foreR = [-0.8, 0, 0]; P.spine = [0.25, 0, (sw - 0.5) * 0.5]; }
+    }
     if (act === 'pass') { P.upL = [-1.4, 0, 0.1]; P.upR = [-1.4, 0, -0.1]; P.foreL = P.foreR = [-0.2, 0, 0]; }
     const k = Math.min(1, dt * 14);
     for (const [n, j] of Object.entries(J)) {
@@ -239,6 +250,7 @@ export class Athlete {
     }
     this.body.position.y += ((P.drop || 0) - this.body.position.y) * k;
     this.body.rotation.z = pl.shook > 0 ? Math.sin(g.time * 30) * 0.12 : 0;
+    this.body.rotation.y = spin;
   }
 
   dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); this.ink?.material.dispose(); this.numMat?.map.dispose(); this.numMat?.dispose(); this.root.removeFromParent(); }

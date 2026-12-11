@@ -16,7 +16,16 @@ export const DT = 1 / 60;
 const L2 = COURT.length / 2, W2 = COURT.width / 2;
 const RAD = 0.42; // player body radius for spacing
 const G = 9.8;
-export const blankInput = () => ({ mx: 0, mz: 0, shoot: false, pass: false, sprint: false, move: false, jump: false, steal: false, swap: false });
+export const blankInput = () => ({ mx: 0, mz: 0, shoot: false, pass: false, sprint: false, move: false, jump: false, steal: false, swap: false, skill: null, passTo: -1, switchTo: -1 });
+// signature dribble moves: how far each one shakes a defender, how risky it is, and where it goes
+export const SKILL_MOVES = {
+  crossover: { name: 'Crossover', shake: 1, loose: 1, dir: 'side' },
+  behindBack: { name: 'Behind the Back', shake: 0.85, loose: 0.5, dir: 'side' },
+  spin: { name: 'Spin Move', shake: 1.25, loose: 1.4, dir: 'hoop' },
+  stepBack: { name: 'Step-Back', shake: 0.9, loose: 0.7, dir: 'back' },
+  euro: { name: 'Euro Step', shake: 1.15, loose: 1, dir: 'euro' },
+};
+export const SKILL_KEYS = Object.keys(SKILL_MOVES);
 const blankStats = () => ({ pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, oreb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0, sec: 0 });
 const hyp = Math.hypot;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -343,6 +352,7 @@ export class Game {
       const team = this.onCourt(s.i);
       const h = this.holder();
       if (h && h.side === s.i) s.ctrl = h.id;
+      else if (s.input.switchTo >= 0 && team.some((p) => p.id === s.input.switchTo)) s.ctrl = s.input.switchTo; // icon switch
       else if (!team.some((p) => p.id === s.ctrl) || (s.input.swap && !s.prev.swap)) {
         // control the defender nearest the ball (cycles on "switch")
         const b = this.ball;
@@ -381,7 +391,9 @@ export class Game {
       if (press('shoot')) it.shoot = true;
       if (pl.act?.type === 'jumper' && !inp.shoot) it.release = true; // let go of the button = release
       if (press('pass')) it.pass = this.passTarget(pl, inp.mx, inp.mz);
+      if (inp.passTo >= 0 && this.teammates(pl).some((m) => m.id === inp.passTo)) it.pass = inp.passTo; // icon pass
       if (press('move')) it.move = true;
+      if (inp.skill && inp.skill !== prev.skill && SKILL_MOVES[inp.skill]) { it.move = true; it.moveKind = inp.skill; }
     } else {
       if (press('jump') || press('shoot')) it.jump = true;
       if (press('steal') || press('move')) it.steal = true;
@@ -629,15 +641,23 @@ export class Game {
   dribbleMove(pl, it) {
     const def = this.opponents(pl).reduce((a, o) => (!a || hyp(o.x - pl.x, o.z - pl.z) < hyp(a.x - pl.x, a.z - pl.z) ? o : a), null);
     // burst direction: the stick, or away from the defender toward the basket
-    let dx = it.mx ?? 0, dz = it.mz ?? 0;
-    if (hyp(dx, dz) < 0.3) { const hx = this.hoopX(pl.side); dx = hx - pl.x; dz = -pl.z + (this.R() - 0.5) * 6; }
-    const l = hyp(dx, dz) || 1, sp = M.maxSpeed(pl.p, true, pl.stamina) * 1.05;
-    pl.act = { type: 'move', t: 0, vx: (dx / l) * sp, vz: (dz / l) * sp };
-    const kind = ['crossover', 'behindBack', 'spin', 'stepBack', 'hesitation'][Math.floor(this.R() * 5)];
-    this.emit({ t: 'move', who: pl.id, kind });
+    let dx = it.mx ?? 0, dz = it.mz ?? 0, kind = it.moveKind, K = SKILL_MOVES[kind];
+    if (K) { // a chosen move goes its own way: across the defender, at the rim, or back for space
+      const hx = this.hoopX(pl.side), tx = hx - pl.x, tz = -pl.z, tl = hyp(tx, tz) || 1, ux = tx / tl, uz = tz / tl;
+      let side = Math.sign(-uz * dx + ux * dz) || (def ? -Math.sign(-uz * (def.x - pl.x) + ux * (def.z - pl.z)) || 1 : 1);
+      const d = K.dir === 'euro' && tl > 6 ? 'side' : K.dir;
+      if (d === 'side') { dx = -uz * side + ux * 0.35; dz = ux * side + uz * 0.35; }
+      else if (d === 'hoop') { dx = ux; dz = uz; }
+      else if (d === 'back') { dx = -ux; dz = -uz; }
+      else { dx = ux + -uz * side * 0.8; dz = uz + ux * side * 0.8; } // euro: forward and across
+    } else if (hyp(dx, dz) < 0.3) { const hx = this.hoopX(pl.side); dx = hx - pl.x; dz = -pl.z + (this.R() - 0.5) * 6; }
+    const l = hyp(dx, dz) || 1, sp = M.maxSpeed(pl.p, true, pl.stamina) * (K?.dir === 'back' ? 0.8 : 1.05);
+    if (!K) kind = ['crossover', 'behindBack', 'spin', 'stepBack', 'hesitation'][Math.floor(this.R() * 5)];
+    pl.act = { type: 'move', t: 0, vx: (dx / l) * sp, vz: (dz / l) * sp, kind };
+    this.emit({ t: 'move', who: pl.id, kind, chosen: !!K });
     if (def && hyp(def.x - pl.x, def.z - pl.z) < 2.6) {
-      if (this.R() < M.moveShake(pl.p, def.p)) { def.shook = 0.35 + 0.5 * this.R(); this.emit({ t: 'shook', who: def.id, by: pl.id }); }
-      else if (this.R() < M.looseBallChance(pl.p)) { this.loseBall(pl, def); }
+      if (this.R() < M.moveShake(pl.p, def.p) * (K?.shake ?? 1)) { def.shook = 0.35 + 0.5 * this.R(); this.emit({ t: 'shook', who: def.id, by: pl.id }); }
+      else if (this.R() < M.looseBallChance(pl.p) * (K?.loose ?? 1)) { this.loseBall(pl, def); }
     }
   }
 
