@@ -219,7 +219,7 @@ const methods = {
     const ctx = this.ctx, deck = this.deckIds();
     this.game = new this.GameClass({ sides, rules, seed: rnd(), difficulty: ctx.difficulty, humans, controllers, cards, decks: { [ctx.side]: deck }, manualCards: [ctx.side], lock });
     const kit = kitStyle ? (si) => { const sd = this.game.sides[si]; return { jersey: sd.color, trim: sd.color2, shorts: si % 2 ? sd.color : sd.color2, style: kitStyle }; } : null;
-    this.view = new this.ViewClass(this.renderer, this.game, { venue, pmrem: this.pmrem, kit });
+    this.view = new this.ViewClass(this.renderer, this.game, { venue, pmrem: this.pmrem, kit, quality: this.quality.q });
     this.resize();
     const [a, b] = this.game.sides;
     $('#hud-a').textContent = a.abbr; $('#hud-b').textContent = b.abbr;

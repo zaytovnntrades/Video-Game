@@ -11,7 +11,7 @@ export class Recorder {
     const g = this.g, b = g.ball;
     const ps = g.ps.map((pl) => pl.onCourt ? {
       x: pl.x, y: pl.y, z: pl.z, vx: pl.vx, vz: pl.vz, face: pl.face, shook: pl.shook, onCourt: true,
-      act: pl.act ? { type: pl.act.type, t: pl.act.t, rel: pl.act.rel, kind: pl.act.kind } : null,
+      act: pl.act ? { type: pl.act.type, t: pl.act.t, rel: pl.act.rel, kind: pl.act.kind, dur: pl.act.dur } : null,
     } : null);
     this.buf[this.n % KEEP] = { tick: g.tick, time: g.time, poss: g.poss, ps, ball: { x: b.x, y: b.y, z: b.z, state: b.state, owner: b.owner } };
     this.n++;

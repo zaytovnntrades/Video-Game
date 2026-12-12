@@ -22,7 +22,10 @@ export function crowd(scene, seats, palette, R) {
       transformed.y += max(0.0, sin(uTime * (5.0 + mod(ph, 3.0)) + ph * 7.0)) * uHype * 0.32;
       transformed.x += sin(uTime * 1.3 + ph) * 0.03;`);
   };
+  // shuffle the seats so a lower crowd-density setting thins the whole bowl evenly
+  for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
   const mesh = new THREE.InstancedMesh(geo, mat, seats.length);
+  mesh.userData.crowdTotal = seats.length;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
   seats.forEach((s, i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw);
@@ -135,7 +138,7 @@ export function buildArena(scene, { game, colors, courtTexture, surface = null }
   flashes.frustumCulled = false; scene.add(flashes);
   const FR = mulberry32(5); // visual-only randomness, separate from the game's
   return {
-    envIntensity: 0.45, padColor: colors[0],
+    envIntensity: 0.45, padColor: colors[0], flashes,
     update(dt, hype, g, info) {
       fans.uni.uTime.value += dt; fans.uni.uHype.value += (hype - fans.uni.uHype.value) * Math.min(1, dt * 4); ledTex.offset.x += dt * 0.05; drawScore(info);
       const rate = hype > 0.7 ? (hype - 0.6) * 90 : 0; // flashes per second

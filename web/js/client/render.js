@@ -6,6 +6,8 @@ import { RoomEnvironment } from '../../vendor/three/environments/RoomEnvironment
 import { COURT } from '../sim/rules.js';
 import { Athlete } from './athlete.js';
 import { buildVenue } from './venues.js';
+import { QUALITY, applyScene } from './quality.js';
+import { Vfx } from './vfx.js';
 
 const L2 = COURT.length / 2, W2 = COURT.width / 2;
 
@@ -69,6 +71,8 @@ export class CourtView {
       r.rotation.x = -Math.PI / 2; r.position.y = 0.02; r.visible = false; scene.add(r); return r;
     });
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
+    this.vfx = new Vfx(scene, { outdoor: !['arena', 'rec'].includes(opts.venue || 'arena') });
+    this.setQuality(opts.quality || QUALITY.high, false);
     this.camMode = 'broadcast'; this.camX = 0; this.camYaw = 0; this.hype = 0.2;
   }
 
@@ -83,22 +87,29 @@ export class CourtView {
     board.position.set(sd * (COURT.boardX - COURT.hoopX), COURT.rimY + 0.4, 0); g.add(board);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.1, 1.86), new THREE.MeshBasicMaterial({ color: '#ffffff', wireframe: true })); frame.position.copy(board.position); g.add(frame);
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.46, 0.6), new THREE.MeshBasicMaterial({ color: '#ffffff', wireframe: true })); box.position.copy(board.position).add(new THREE.Vector3(-sd * 0.01, -0.15, 0)); g.add(box);
+    // rim and net hang from a pivot at the backboard, so a dunk can rattle them
+    const ax = sd * (COURT.boardX - COURT.hoopX), rimG = new THREE.Group(); rimG.position.set(ax, COURT.rimY, 0); g.add(rimG);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(COURT.rimR, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: '#e8541b', metalness: 0.5, roughness: 0.35 }));
-    rim.rotation.x = Math.PI / 2; rim.position.set(0, COURT.rimY, 0); g.add(rim);
+    rim.rotation.x = Math.PI / 2; rim.position.set(-ax, 0, 0); rimG.add(rim);
     const net = new THREE.Mesh(new THREE.CylinderGeometry(COURT.rimR, COURT.rimR * 0.6, 0.42, 16, 3, true), new THREE.MeshBasicMaterial({ color: this.venue.netColor || '#ffffff', wireframe: true, transparent: true, opacity: 0.75 }));
-    net.position.set(0, COURT.rimY - 0.21, 0); g.add(net);
-    (this.nets ||= []).push({ net, sd, t: 0 });
+    net.position.set(-ax, -0.21, 0); rimG.add(net);
+    (this.nets ||= []).push({ net, sd, t: 0, rimG });
   }
 
   model(pl) {
     if (this.pm[pl.id]) return this.pm[pl.id];
     const s = this.g.sides[pl.side];
-    const kit = this.opts.kit ? this.opts.kit(pl.side, pl) : { jersey: s.color, trim: s.color2, shorts: s.color, style: 'pro' };
+    const kit = { abbr: s.abbr, ...(this.opts.kit ? this.opts.kit(pl.side, pl) : { jersey: s.color, trim: s.color2, shorts: s.color, style: 'pro' }) };
     const a = new Athlete(pl.p, kit);
     this.scene.add(a.root);
     return (this.pm[pl.id] = a);
   }
 
+  setQuality(q, recompile = true) {
+    const shadowsChanged = this.q && this.q.shadows !== q.shadows;
+    this.q = q; applyScene(this.scene, q, recompile && shadowsChanged); this.vfx.setQuality(q);
+    if (this.venue.flashes) this.venue.flashes.visible = q.flashes;
+  }
   setCamera(mode) { this.camMode = mode; if (mode === 'replay') { this.rT = 0; this.rPos = this.rLook = null; } }
   replayFocus(id, hx) { this.focus = { id, hx }; }
   // a line for the arena's big screen (score, clock and the latest caption)
@@ -116,10 +127,18 @@ export class CourtView {
       let dy = pl.face - m.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       m.root.rotation.y += dy * Math.min(1, dt * 12);
       m.update(pl, g, dt);
+      if (m.ink) m.ink.visible = this.q.outline && this.camera.position.distanceTo(m.root.position) < this.q.outlineDist; // outline LOD
     }
-    this.ball.position.set(b.x, b.y, b.z);
+    const holder = b.state === 'held' ? this.pm[b.owner] : null;
+    if (holder && g.ps[b.owner]?.onCourt) { holder.ballPos(this.ball.position, g); this.wasHeld = true; } // the ball follows the dribbling hand
+    else {
+      if (this.wasHeld) { this.ballFrom = this.ball.position.clone(); this.blendT = 0.12; this.wasHeld = false; } // hand-off to the flight path without a pop
+      this.ball.position.set(b.x, b.y, b.z);
+      if (this.blendT > 0) { this.blendT -= dt; this.ball.position.lerp(this.ballFrom, Math.max(0, this.blendT / 0.12)); }
+    }
     this.ball.rotation.x += dt * 8;
-    this.ballShadow.position.set(b.x, 0.015, b.z); this.ballShadow.material.opacity = Math.max(0.05, 0.35 - b.y * 0.06);
+    const bp = this.ball.position;
+    this.ballShadow.position.set(bp.x, 0.015, bp.z); this.ballShadow.material.opacity = Math.max(0.05, 0.35 - bp.y * 0.06);
     for (const n of this.nets) { if (n.t > 0) { n.t -= dt; n.net.scale.y = 1 + Math.sin(n.t * 30) * 0.15; } }
     let ri = 0;
     for (const s of g.replay ? [] : g.sides) {
@@ -128,6 +147,7 @@ export class CourtView {
     }
     for (; ri < this.rings.length; ri++) this.rings[ri].visible = false;
     this.hype = Math.max(0.15, this.hype - dt * 0.35);
+    this.ballFast = b.state === 'shot' || b.state === 'pass' || g.replay;
     this.venue.update?.(dt, this.hype, g, this.info);
     // cameras
     const target = b.state === 'held' ? g.ps[b.owner] : b;
@@ -161,13 +181,42 @@ export class CourtView {
       cam.position.copy(this.camPos); cam.lookAt(tx + sg * 6, 1.4, tz * 0.3);
       this.camYaw = sg > 0 ? -Math.PI / 2 : Math.PI / 2;
     }
+    this.vfx.update(dt, g, cam, this.ballFast);
   }
 
-  swish(side) { for (const n of this.nets) if (this.g.half || n.sd === Math.sign(this.g.hoopX(side))) n.t = 0.5; }
-  resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  swish(side, dunk = false) {
+    for (const n of this.nets) if (this.g.half || n.sd === Math.sign(this.g.hoopX(side))) { n.t = dunk ? 0.9 : 0.5; if (dunk) this.vfx.rimShake(n.rimG); }
+  }
+  // event-driven effects (the view knows where everything is)
+  fx(e, g = this.g) {
+    const V = this.vfx, pl = e.who != null ? g.ps[e.who] : null;
+    switch (e.t) {
+      case 'score': {
+        const hx = g.hoopX(e.side), sd = Math.sign(hx);
+        if (e.kind.includes('Dunk')) {
+          V.shake(0.55); V.sparks(hx, COURT.rimY, 0, 22, undefined, 5); V.dunkLight(hx - sd * 0.6, COURT.rimY + 0.4, 0);
+          if (pl) { V.sweat(pl.x, pl.y + (pl.p.height || 2), pl.z, 8); this.pm[pl.id]?.react('yell', 1.1); }
+        } else if (e.three) V.sparks(hx, COURT.rimY - 0.2, 0, 12, new THREE.Color('#8fe3ff'), 2.5);
+        if (pl) this.pm[pl.id]?.react('celebrate', 1.4);
+        break;
+      }
+      case 'block': { const b = g.ball; V.sparks(b.x, b.y, b.z, 16, undefined, 4.5); V.shake(0.2); if (pl) this.pm[pl.id]?.react('yell', 0.9); break; }
+      case 'steal': if (pl) { V.dust(pl.x, pl.z, 0.7); this.pm[pl.id]?.react('swipe', 0.35); } break;
+      case 'stealTry': if (pl) this.pm[pl.id]?.react('swipe', 0.35); break;
+      case 'shook': { const d = g.ps[e.who], by = g.ps[e.by]; if (d) { V.dust(d.x, d.z, 1.4); this.pm[d.id]?.react('stumble', 0.8); } if (by) V.aura(by.x, by.z, this.g.sides[by.side].color, 20); break; }
+      case 'move': if (pl && e.chosen) V.aura(pl.x, pl.z, '#ffd166', 12); break;
+      case 'foul': if (pl && e.shooting) { const v = g.ps[e.on]; if (v) V.sparks(v.x, (v.p.height || 2) * 0.8, v.z, 6, new THREE.Color('#ffffff'), 2); } break;
+      case 'rebound': if (pl) this.pm[pl.id]?.react('reach', 0.4); break;
+      case 'final': for (const p of g.ps) if (p.onCourt) this.pm[p.id]?.react(p.side === e.winner ? 'win' : 'lose', 99); break;
+    }
+  }
+  resize(w, h) {
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.vfx.resize(this.r.getDrawingBufferSize(new THREE.Vector2()).y);
+  }
   dispose() {
     for (const m of this.pm) m?.dispose();
-    this.venue.dispose?.();
+    this.venue.dispose?.(); this.vfx.dispose();
     this.env?.dispose();
     this.scene.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
   }

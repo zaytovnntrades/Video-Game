@@ -19,6 +19,7 @@ import { installMeta } from './ui/meta.js';
 import { installEra } from './ui/era.js';
 import { Commentator, lastName } from './client/commentary.js';
 import { Recorder, replayGame } from './client/replay.js';
+import { QualityManager, QUALITY, QUALITY_KEYS, applyRenderer } from './client/quality.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -42,6 +43,8 @@ class App {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.save = migrate(loadSave());
+    if (this.save.settings.showFps) queueMicrotask(() => { $('#fps').hidden = false; });
+    this.quality = new QualityManager(this.save.settings.gfx); applyRenderer(this.renderer, this.quality.q);
     if (!this.save.settings.camV2) { this.save.settings.camera = 'tv'; this.save.settings.camV2 = true; } // new default camera
     this.GameClass = Game; this.ViewClass = CourtView;
     this.portraits = new Portraits();
@@ -66,7 +69,7 @@ class App {
 
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.renderer.setSize(w, h, false);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, this.quality.q.pixelRatio)); this.renderer.setSize(w, h, false);
     this.menuCam.aspect = w / h; this.menuCam.updateProjectionMatrix();
     this.view?.resize(w, h);
   }
@@ -341,9 +344,10 @@ class App {
       if (line && this.save.settings.commentary !== false) this.caption(line.text, line.big);
       if (line) this.view.setInfo({ ...this.view.info, caption: line.text });
       this.highlight(e);
+      this.view.fx(e);
       switch (e.t) {
         case 'score':
-          this.view.swish(e.side); this.view.cheer(e.pts >= 3 || e.kind.includes('Dunk') ? 1 : 0.6); this.sfx.play('swish'); this.sfx.play(e.pts >= 3 || e.kind.includes('Dunk') ? 'big' : 'cheer');
+          this.view.swish(e.side, e.kind.includes('Dunk')); this.view.cheer(e.pts >= 3 || e.kind.includes('Dunk') ? 1 : 0.6); this.sfx.play('swish'); this.sfx.play(e.pts >= 3 || e.kind.includes('Dunk') ? 'big' : 'cheer');
           this.pop(e.kind.includes('Dunk') ? 'SLAM!' : e.three ? `${pl.p.name.split(' ')[1]} FROM DEEP!` : `+${e.pts} ${pl.p.name.split(' ')[1]}`);
           this.trashTalk(e.side);
           break;
@@ -467,7 +471,7 @@ class App {
     rp.i += dt * 60 * 0.5; // half speed
     const f = rp.frames[Math.floor(rp.i)];
     if (!f) { this.endReplay(); return; }
-    if (rp.q.score && !rp.swished && f.tick >= rp.q.tick) { rp.swished = true; this.view.swish(rp.q.side); this.sfx.play('swish'); this.sfx.play('big'); this.view.cheer(1); }
+    if (rp.q.score && !rp.swished && f.tick >= rp.q.tick) { rp.swished = true; this.view.swish(rp.q.side, rp.q.label === 'SLAM'); if (rp.q.label === 'SLAM') this.view.vfx.shake(0.5); this.sfx.play('swish'); this.sfx.play('big'); this.view.cheer(1); }
     this.view.update(dt, replayGame(g, f));
   }
   endReplay() {
@@ -580,11 +584,25 @@ class App {
     $('#set-vol').oninput = (e) => { s.volume = +e.target.value; this.sfx.setVolume(s.volume); this.persist(); };
     $('#set-look').value = s.charStyle;
     $('#set-look').onchange = (e) => { s.charStyle = Athlete.style = e.target.value; this.portraits.cache.clear(); this.persist(); };
+    $('#set-gfx').innerHTML = QUALITY_KEYS.map((k) => `<option value="${k}">${k === 'auto' ? 'Auto (adjusts to keep 60 fps)' : QUALITY[k].name}</option>`).join('');
+    $('#set-gfx').value = s.gfx || 'auto';
+    $('#set-gfx').onchange = (e) => { s.gfx = e.target.value; this.quality.set(s.gfx); this.applyQuality(); this.persist(); };
+    $('#set-fps').checked = !!s.showFps; $('#set-fps').onchange = (e) => { s.showFps = e.target.checked; $('#fps').hidden = !s.showFps; this.persist(); };
     $('#set-comm').checked = s.commentary !== false; $('#set-comm').onchange = (e) => { s.commentary = e.target.checked; this.persist(); };
     $('#set-replay').checked = s.replays !== false; $('#set-replay').onchange = (e) => { s.replays = e.target.checked; this.persist(); };
   }
 
-  loop(t) { const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t; this.frame(dt); requestAnimationFrame((tt) => this.loop(tt)); }
+  loop(t) {
+    const raw = (t - this.last) / 1000, dt = Math.min(0.05, raw); this.last = t;
+    if (this.view && ['game', 'replay'].includes(this.mode) && this.quality.tick(raw)) this.applyQuality(); // Auto quality
+    if (this.save.settings.showFps && this.quality.fps) $('#fps').textContent = `${Math.round(this.quality.fps)} fps · ${this.quality.q.name}`;
+    this.frame(dt); requestAnimationFrame((tt) => this.loop(tt));
+  }
+  applyQuality() {
+    const q = this.quality.q;
+    applyRenderer(this.renderer, q); this.resize();
+    this.view?.setQuality(q);
+  }
   frame(dt) {
     if (this.game && this.mode === 'game') this.stepGame(dt);
     else if (this.mode === 'replay') this.stepReplay(dt);
