@@ -97,7 +97,7 @@ class App {
     $('#btn-subs-done').addEventListener('click', () => this.show(this.subsReturn || 'pause'));
     $('#btn-subs').addEventListener('click', () => { this.subsReturn = 'pause'; });
     $('#btn-replay').addEventListener('click', () => this.replayLast());
-    $('#replay').addEventListener('pointerdown', () => this.endReplay());
+    $('#replay').addEventListener('pointerdown', () => { if (performance.now() - (this.rp?.at || 0) > 600) this.endReplay(); }); // short grace: a held thumb doesn't skip it
     $('#btn-half-go').addEventListener('click', () => this.endHalftime());
     $('#btn-half-subs').addEventListener('click', () => { this.subsReturn = 'half'; this.openSubs(); });
     $('#btn-cam').addEventListener('click', () => { const order = ['tv', 'broadcast', 'behind'], m = order[(order.indexOf(this.save.settings.camera) + 1) % order.length]; this.save.settings.camera = m; this.view?.setCamera(m); this.persist(); this.camLabel(); });
@@ -293,7 +293,11 @@ class App {
     this.startExhibition();
   }
 
-  pause(on) { if (on && this.mode === 'game') this.show('pause'); else if (!on && (this.mode === 'pause' || this.mode === 'subs')) { this.show('game'); this.last = performance.now(); } }
+  pause(on) {
+    if (on && this.mode === 'game') this.show('pause');
+    else if (!on && this.mode === 'subs' && this.subsReturn === 'half') this.show('half'); // subs opened at halftime go back there
+    else if (!on && (this.mode === 'pause' || this.mode === 'subs')) { this.show('game'); this.last = performance.now(); }
+  }
 
   // ---------------------------------------------------------------- substitutions
   openSubs() {
@@ -403,6 +407,11 @@ class App {
 
   // ---------------------------------------------------------------- presentation: captions, replays, halftime
   caption(text, big) {
+    if (innerWidth < 1000 && text.length > 70) { // small screens: whole sentences only, about two lines
+      const parts = text.split(/(?<=[.!?])\s+/); let t = parts[0];
+      for (const x of parts.slice(1)) { if ((t + ' ' + x).length > 70) break; t += ' ' + x; }
+      text = t;
+    }
     const el = $('#cap'); el.textContent = text; el.classList.toggle('big', !!big);
     el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   }
@@ -411,15 +420,19 @@ class App {
     else this.queue.push(item);
   }
   runQueue(dt) {
-    const q = this.queue?.[0]; if (!q || this.mode !== 'game') return;
+    const q = this.queue?.[0], g = this.game; if (!q || this.mode !== 'game') return;
     q.wait -= dt; if (q.wait > 0) return;
+    if (q.k === 'replay' && !g.over && g.phase !== 'dead') { // never cut away from a live ball: wait for the next dead ball
+      if (!this.rec.covers(q.tick, 2.6) || g.tick - q.tick > 60 * 8) this.queue.shift(); // too late now: drop it
+      return;
+    }
     this.queue.shift();
     if (q.k === 'results') this.showResults();
     else if (q.k === 'half') this.showHalftime();
     else if (q.k === 'replay') this.startReplay(q, 'game');
   }
   replaysOn() {
-    if (this.save.settings.replays === false || TEST) return false;
+    if (this.save.settings.replays === false || (TEST && !this.forceReplays)) return false;
     return !(this.ctx?.mode === 'exhibition' && this.ex.players === 'versus'); // two players mid-duel: never interrupt
   }
   // remember the latest big play; queue an automatic replay now and then
@@ -433,14 +446,16 @@ class App {
     hl.tick = e.tick; this.lastHL = hl;
     if (this.replaysOn() && (hl.buzzer || g.time - this.lastReplayT > 40)) { this.lastReplayT = g.time; this.enqueue({ k: 'replay', wait: 1.0, ...hl }); }
   }
+  // pause menu: the last big play if it is still in the buffer, otherwise the last few seconds
   replayLast() {
-    const hl = this.lastHL || (this.game && { id: this.game.holder()?.id ?? 0, hx: this.game.hoopX(this.game.poss ?? 0), tick: this.game.tick, label: 'INSTANT REPLAY' });
-    if (hl) this.startReplay({ ...hl, back: hl === this.lastHL ? 2.6 : 5 }, 'pause');
+    const g = this.game; if (!g || !this.rec) return;
+    const hl = this.lastHL && this.rec.covers(this.lastHL.tick, 2.6) ? this.lastHL : { id: g.holder()?.id ?? g.ps.find((p) => p.onCourt).id, hx: g.hoopX(g.poss ?? 0), tick: g.tick, label: 'INSTANT REPLAY', back: 5, after: 0 };
+    this.startReplay(hl, 'pause');
   }
   startReplay(q, ret) {
-    const frames = this.rec?.clip(q.tick, q.back || 2.6) || [];
+    const frames = this.rec?.clip(q.tick, q.back || 2.6, q.after ?? 2.0) || [];
     if (frames.length < 30 || !this.view) return;
-    this.rp = { frames, i: 0, q, ret, swished: false };
+    this.rp = { frames, i: 0, q, ret, swished: false, at: performance.now() };
     this.view.replayFocus(q.id, q.hx); this.view.setCamera('replay');
     $('#rp-label').textContent = q.label || 'INSTANT REPLAY';
     this.show('replay');
@@ -578,6 +593,7 @@ class App {
   }
   stepFrame(dt = 1 / 60) { this.frame(dt); }
   testReplay() { const hl = this.lastHL; if (hl) this.startReplay(hl, 'game'); return !!hl; }
+  get forceReplays() { return this._forceReplays; } set forceReplays(v) { this._forceReplays = v; } // test hook: auto replays under ?test
 }
 
 installMeta(App);

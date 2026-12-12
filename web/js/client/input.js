@@ -51,7 +51,14 @@ export class Input {
       b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 150); navigator.vibrate?.(6);
     };
   }
-  show(on) { this.el.style.display = on ? '' : 'none'; this.enabled = on; if (!on) { this.keys.clear(); this.touch = {}; } }
+  show(on) {
+    this.el.style.display = on ? '' : 'none'; this.enabled = on;
+    if (!on) { // a forced cut (replay, halftime) mid-press: let go of everything
+      this.keys.clear(); this.touch = {}; this.stick.id = null; this.stick.x = this.stick.y = 0;
+      for (const b of this.el.querySelectorAll('.down, .stickbase.on')) b.classList.remove('down', 'on');
+      const knob = this.el.querySelector('.stickknob'); if (knob) knob.style.transform = '';
+    }
+  }
   setOffense(off) {
     if (this.off === off) return; this.off = off;
     for (const [k, , a, d] of BTNS) { const b = this.btnEls[k]; b.textContent = off ? a : d; b.style.visibility = (off ? a : d) ? '' : 'hidden'; }

@@ -124,18 +124,21 @@ export function buildArena(scene, { game, colors, courtTexture, surface = null }
   scene.add(benchFans);
   // camera flashes in the stands on big plays
   const NF = 70, fpos = new Float32Array(NF * 3), fcol = new Float32Array(NF * 3), life = new Float32Array(NF);
-  for (let i = 0; i < NF; i++) { const st = seats[Math.floor(R() * seats.length)]; fpos.set([st.x, st.y + 0.9, st.z], i * 3); }
+  for (let i = 0; i < NF; i++) { // at head height, just in front of the fan so the body never hides it
+    const st = seats[Math.floor(R() * seats.length)], k = 0.45 / Math.max(1, Math.hypot(st.x, st.z));
+    fpos.set([st.x - st.x * k, st.y + 0.8, st.z - st.z * k], i * 3);
+  }
   const fgeo = new THREE.BufferGeometry(); fgeo.setAttribute('position', new THREE.BufferAttribute(fpos, 3)); fgeo.setAttribute('color', new THREE.BufferAttribute(fcol, 3));
   const fc = document.createElement('canvas'); fc.width = fc.height = 32; const fg = fc.getContext('2d'), gr = fg.createRadialGradient(16, 16, 0, 16, 16, 16);
   gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, 'rgba(255,255,240,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); fg.fillStyle = gr; fg.fillRect(0, 0, 32, 32);
-  const flashes = new THREE.Points(fgeo, new THREE.PointsMaterial({ size: 1.6, map: new THREE.CanvasTexture(fc), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+  const flashes = new THREE.Points(fgeo, new THREE.PointsMaterial({ size: 3.2, map: new THREE.CanvasTexture(fc), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
   flashes.frustumCulled = false; scene.add(flashes);
   const FR = mulberry32(5); // visual-only randomness, separate from the game's
   return {
     envIntensity: 0.45, padColor: colors[0],
     update(dt, hype, g, info) {
       fans.uni.uTime.value += dt; fans.uni.uHype.value += (hype - fans.uni.uHype.value) * Math.min(1, dt * 4); ledTex.offset.x += dt * 0.05; drawScore(info);
-      const rate = hype > 0.7 ? (hype - 0.6) * 60 : 0; // flashes per second
+      const rate = hype > 0.7 ? (hype - 0.6) * 90 : 0; // flashes per second
       for (let i = 0; i < NF; i++) {
         if (life[i] <= 0 && FR() < rate * dt / NF * 4) life[i] = 0.12 + FR() * 0.1;
         life[i] = Math.max(0, life[i] - dt);

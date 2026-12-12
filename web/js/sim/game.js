@@ -625,7 +625,7 @@ export class Game {
       pl.stats.fgm++; if (s.three) pl.stats.tpm++;
       if (s.assist >= 0) this.ps[s.assist].stats.ast++;
       this.lastPass = null;
-      this.emit({ t: 'score', who: pl.id, side: s.side, pts: s.value, kind: s.kind, three: s.three, assist: s.assist, buzzer: s.buzzer });
+      this.emit({ t: 'score', who: pl.id, side: s.side, pts: s.value, kind: s.kind, three: s.three, assist: s.assist, buzzer: s.buzzer || (this.clock === 0 && this.rules.periodMinutes > 0) });
       this.addPoints(s.side, s.value, pl);
       if (this.over) return;
       if (s.fouled >= 0) { this.freeThrows(pl, 1); return; } // and-one

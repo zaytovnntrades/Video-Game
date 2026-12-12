@@ -2,7 +2,7 @@
 // positions and poses, the ball), and a stand-in game object to play a clip back through
 // the normal CourtView, so the replay draws exactly what happened.
 
-const KEEP = 60 * 6; // six seconds of ticks
+const KEEP = 60 * 12; // twelve seconds of ticks
 
 export class Recorder {
   constructor(game) { this.g = game; this.buf = new Array(KEEP); this.n = 0; }
@@ -17,10 +17,12 @@ export class Recorder {
     this.n++;
   }
 
-  // frames from `secsBefore` ahead of the event tick up to now
-  clip(eventTick, secsBefore = 2.6) {
+  // is the run-up to this tick still in the buffer?
+  covers(eventTick, secsBefore = 2.6) { return this.n > 0 && this.buf[Math.max(0, this.n - KEEP) % KEEP].tick <= eventTick - secsBefore * 60; }
+  // frames from `before` seconds ahead of the event tick to `after` seconds past it
+  clip(eventTick, before = 2.6, after = 2.0) {
     const out = [], start = Math.max(0, this.n - KEEP);
-    for (let i = start; i < this.n; i++) { const f = this.buf[i % KEEP]; if (f.tick >= eventTick - secsBefore * 60) out.push(f); }
+    for (let i = start; i < this.n; i++) { const f = this.buf[i % KEEP]; if (f.tick >= eventTick - before * 60 && f.tick <= eventTick + after * 60) out.push(f); }
     return out;
   }
 }
