@@ -458,6 +458,7 @@ class App {
     this.rp = { frames, i: 0, q, ret, swished: false, at: performance.now() };
     this.view.replayFocus(q.id, q.hx); this.view.setCamera('replay');
     $('#rp-label').textContent = q.label || 'INSTANT REPLAY';
+    for (const id of ['#banner', '#pop', '#cap']) $(id).classList.remove('on');
     this.show('replay');
     this.input.show(false);
   }
