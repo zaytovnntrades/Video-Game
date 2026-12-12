@@ -59,3 +59,25 @@ test('better players get more college offers and earlier draft picks', () => {
   const pick = (e) => { const a = e.awards.find((x) => /Drafted #(\d+)/.test(x)); return a ? +a.match(/#(\d+)/)[1] : 61; };
   assert.ok(pick(hi) <= pick(lo), `trained ${pick(hi)} vs untrained ${pick(lo)}`);
 });
+
+test('pro balance across many careers: parity, believable pay, a spread of legacies', () => {
+  const POS = ['PG', 'SG', 'SF', 'PF', 'C'];
+  let seasons = 0, unbeaten = 0, starter = 0; const money = [], tiers = new Set();
+  for (let i = 0; i < 16; i++) {
+    const pos = POS[i % 5];
+    const era = newCareer({ first: 'T', last: 'P' + i, pos, style: 'playmaker', height: { PG: 1.88, SG: 1.96, SF: 2.01, PF: 2.06, C: 2.11 }[pos], weight: 95 }, 2000 + i * 41), R = mulberry32(i + 9);
+    for (let step = 0; step < 6000 && !era.done; step++) {
+      if (era.decision) { const d = era.decision; decide(era, d.type === 'draftChoice' ? { declare: era.seasonNo >= 2 } : { offer: 0, retire: era.age >= 36 }); continue; }
+      const s = era.season, opp = s.league.find((t) => t.id === (s.phase === 'regular' ? s.schedule[s.game].opp : s.playoffs.opp));
+      recordGame(era, simGame(R, myTeam(era), opp, { me: era.player, role: era.role, minutes: STAGES[era.stage].minutes, chem: era.chemistry }));
+      const keys = Object.keys(era.player.a); let k = 0; while (k < 200 && train(era, keys[Math.floor(R() * keys.length)])) k++;
+    }
+    for (const h of era.history.filter((x) => x.stage === 'pro')) { seasons++; if (h.l === 0) unbeaten++; if (h.role === 'Starter') starter++; }
+    money.push(era.money); tiers.add(legacyTier(era));
+  }
+  money.sort((a, b) => a - b);
+  assert.ok(unbeaten / seasons < 0.08, `unbeaten seasons ${unbeaten}/${seasons}`);
+  assert.ok(starter / seasons > 0.15, `starter seasons ${starter}/${seasons}`);
+  assert.ok(money[8] < 300e6 && money[8] > 20e6, 'median career earnings ' + money[8]);
+  assert.ok(tiers.size >= 3, 'legacy tiers seen: ' + [...tiers].join(', '));
+});

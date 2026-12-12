@@ -54,6 +54,10 @@ export function buildLeague(era, stage, seasonSeed) {
     const name = SUFFIX[stage](t.city, i, t.mascot);
     return { ...t, name, abbr: (t.city.replace(/[^A-Z]/g, '') + t.mascot[0]).slice(0, 3).padEnd(3, 'X'), w: 0, l: 0 };
   });
+  if (stage === 'pro') { // pro parity: pull every roster halfway toward the league average, so nobody runs the table
+    const mean = teams.reduce((a, t) => a + teamOvr(t), 0) / teams.length;
+    for (const t of teams) { const d = Math.round((mean - teamOvr(t)) * 0.55); for (const p of t.players) { for (const k of ATTR_KEYS) p.a[k] = clampAttr(p.a[k] + d); p.ovr = overall(p); } }
+  }
   return teams;
 }
 export const teamOvr = (t) => { const top = t.players.map((p) => p.ovr).sort((a, b) => b - a).slice(0, 8); return top.reduce((s, v) => s + v, 0) / top.length; };
@@ -74,7 +78,10 @@ export function updateRole(era) {
   const t = myTeam(era), me = era.player;
   if (!t) return;
   const rival = t.players.filter((p) => !p.me && p.pos === me.pos).sort((a, b) => b.ovr - a.ovr)[0];
-  era.role = !rival || me.ovr >= rival.ovr - (era.chemistry > 70 ? 2 : 0) ? 'Starter' : me.ovr >= rival.ovr - 6 ? 'Sixth man' : 'Bench';
+  // pros also earn minutes with status: All-Star seasons and team chemistry count
+  const status = era.stage === 'pro' ? 5 + Math.min(4, era.awards.filter((a) => a.startsWith('All-Star')).length) : 0;
+  const give = status + (era.chemistry > 70 ? 2 : 0);
+  era.role = !rival || me.ovr >= rival.ovr - give ? 'Starter' : me.ovr >= rival.ovr - give - 6 ? 'Sixth man' : 'Bench';
   // lineup indexes for a played game: your starters, with you in it
   const idx = t.players.map((p, i) => ({ p, i }));
   const starters = POSITIONS.map((pos) => idx.filter((x) => x.p.pos === pos).sort((a, b) => b.p.ovr - a.p.ovr)[0]).filter(Boolean).map((x) => x.i);
@@ -111,8 +118,8 @@ export function simGame(R, A, B, { me = null, role = 'Starter', minutes = 48, ch
   const pace = minutes / 48;
   const ra = teamOvr(A) + (me ? (chem - 50) / 25 : 0), rb = teamOvr(B);
   const base = 100 * pace;
-  let sa = Math.round(base + (ra - rb) * 1.6 * pace + (R() - 0.5) * 22 * pace);
-  let sb = Math.round(base + (rb - ra) * 1.6 * pace + (R() - 0.5) * 22 * pace);
+  let sa = Math.round(base + (ra - rb) * 1.0 * pace + (R() - 0.5) * 26 * pace);
+  let sb = Math.round(base + (rb - ra) * 1.0 * pace + (R() - 0.5) * 26 * pace);
   if (sa === sb) R() < 0.5 + (ra - rb) / 40 ? sa++ : sb++;
   let line = null;
   if (me) line = myLine(R, me, role, minutes, sa);
@@ -208,10 +215,10 @@ function endSeason(era) {
     if (score > 24 && winPct > 0.5) A('All-American', 45, 5);
     if (score > 29 && winPct > 0.6) A('National Player of the Year', 70, 8);
   } else {
-    if (champ) A('Champion', 120, 25);
-    if (champ && score > 24) A('Finals MVP', 80, 12);
+    if (champ) A('Champion', 120, 18);
+    if (champ && score > 24) A('Finals MVP', 80, 10);
     if (s.allStar) A('All-Star', 50, 8);
-    if (score > 36 && winPct > 0.6) A('MVP', 150, 30);
+    if (score > 36 && winPct > 0.6) A('MVP', 150, 25);
     if (era.seasonNo === 0 && score > 18) A('Rookie of the Year', 60, 6);
   }
   era.awards.push(...aw.map((a) => `${a} (${yearLabel})`));
@@ -239,7 +246,11 @@ export function draftProjection(era) {
 }
 export const endorsementOf = (era) => (era.stage !== 'pro' ? 0 : Math.round(Math.max(0, era.rep - 300) * 120 * (era.personality === 'showman' ? 1.4 : 1) / 1e4) * 1e4);
 export const rookieSalary = (pick) => (pick > 60 ? 750000 : pick > 30 ? 1200000 : Math.round(11000000 - (pick - 1) * 290000));
-export function marketSalary(era) { const pg = perGame(era.history.at(-1)?.stats || blankLine()); return Math.round(Math.max(1.1e6, (era.player.ovr - 60) * 1.2e6 + pg.ppg * 6e5) / 1e5) * 1e5; }
+// rookie minimum for fringe players, a steep curve for stars, capped at a max contract
+export function marketSalary(era) {
+  const pg = perGame(era.history.at(-1)?.stats || blankLine()), over = Math.max(0, era.player.ovr - 70);
+  return Math.round(Math.min(52e6, 1.1e6 + over * over * 1.1e5 + pg.ppg * 4e5) / 1e5) * 1e5;
+}
 
 function nextDecision(era) {
   const S = STAGES[era.stage], R = mulberry32(era.seed + era.history.length * 53);
@@ -254,7 +265,7 @@ function nextDecision(era) {
     const pick = draftProjection(era), last = era.seasonNo + 1 >= S.seasons;
     return { type: last ? 'draftForced' : 'draftChoice', projection: pick };
   }
-  if (era.age >= 38 || era.player.ovr < 58) return { type: 'retireForced' };
+  if (era.age >= 38 || era.player.ovr < 64) return { type: 'retireForced' };
   if (era.contract && era.contract.years > 1) return { type: 'nextSeason', retireOk: era.age >= 32 };
   // free agency
   const base = marketSalary(era);
@@ -293,7 +304,7 @@ export function decide(era, choice = {}) {
     const o = d.offers[choice.offer ?? 0];
     era.contract = { team: o.team, years: o.years, salary: o.salary };
     era.seasonNo++; newSeason(era, o.team);
-    if (o.contender) { const t = myTeam(era); for (const p of t.players) if (!p.me) { for (const k of ATTR_KEYS) p.a[k] = clampAttr(p.a[k] + 3); p.ovr = overall(p); } updateRole(era); }
+    if (o.contender) { const t = myTeam(era); for (const p of t.players) if (!p.me && p.pos !== era.player.pos) { for (const k of ATTR_KEYS) p.a[k] = clampAttr(p.a[k] + 2); p.ovr = overall(p); } updateRole(era); }
     return;
   }
   if (d.type === 'retireForced') return retire(era);
@@ -303,12 +314,12 @@ function renameCollege(era) { const t = myTeam(era); if (era.college) { t.name =
 
 export function retire(era) {
   era.done = true; era.decision = { type: 'retired' };
-  era.hallOfFame = era.legacy >= 140;
+  era.hallOfFame = era.legacy >= 260;
   if (era.hallOfFame) era.awards.push('Hall of Fame');
 }
 export function legacyTier(era) {
   const L = era.legacy;
-  return L >= 220 ? 'All-Time Great' : L >= 140 ? 'Hall of Famer' : L >= 80 ? 'Star' : L >= 35 ? 'Solid Pro' : L >= 12 ? 'Role Player' : 'Prospect';
+  return L >= 420 ? 'All-Time Great' : L >= 260 ? 'Hall of Famer' : L >= 140 ? 'Star' : L >= 60 ? 'Solid Pro' : L >= 12 ? 'Role Player' : 'Prospect';
 }
 
 // mid-season All-Star selection (pro)
