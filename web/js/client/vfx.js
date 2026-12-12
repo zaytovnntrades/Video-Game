@@ -157,3 +157,70 @@ export class Vfx {
   dispose() { for (const p of [this.soft, this.glow, this.trailPool]) p.dispose(); this.light.removeFromParent(); this.light.dispose?.(); }
 }
 export const COLORS = { SPARK, HOT };
+
+// ---------------------------------------------------------------- weather
+// Outdoor-court weather, animated entirely on the GPU from a time uniform (no per-frame
+// buffer uploads): rain streaks with splashes, drifting leaves, or blowing sand.
+const WX_VERT = `
+attribute vec4 seed; // x, y0, z, phase
+uniform float uTime, uScale, uFall, uWind, uTop, uSize, uSpanX;
+varying float vPh; varying float vNear;
+void main() {
+  vPh = seed.w;
+  float y = mod(seed.y - uTime * uFall * (0.8 + 0.4 * seed.w), uTop);
+  float x = mod(seed.x + uTime * uWind * (0.7 + 0.6 * seed.w) + uSpanX, uSpanX * 2.0) - uSpanX;
+  x += sin(uTime * 1.7 + seed.w * 40.0) * 0.35 * step(uFall, 3.0); // leaves flutter
+  vec4 mv = modelViewMatrix * vec4(x, y, seed.z, 1.0);
+  vNear = smoothstep(2.5, 6.0, -mv.z); // drops right at the lens fade out instead of filling the screen
+  gl_PointSize = min(uSize * uScale / max(0.1, -mv.z), 48.0);
+  gl_Position = projectionMatrix * mv;
+}`;
+const WX_FRAG = `
+uniform vec3 uC1, uC2; uniform float uAlpha, uStreak;
+varying float vPh; varying float vNear;
+void main() {
+  vec2 d = gl_PointCoord - 0.5;
+  // rain: thin vertical streak; leaves/sand: soft blob
+  float a = uStreak > 0.5 ? smoothstep(0.08, 0.0, abs(d.x)) * smoothstep(0.5, 0.2, abs(d.y)) : smoothstep(0.5, 0.25, length(d * vec2(1.0, 1.6)));
+  if (a < 0.02) discard;
+  gl_FragColor = vec4(mix(uC1, uC2, fract(vPh * 7.0)), a * uAlpha * vNear);
+}`;
+const WEATHER = {
+  rain: { n: 1600, fall: 16, wind: 1.2, top: 14, size: 0.55, alpha: 0.45, streak: 1, c1: '#cfe3ff', c2: '#ffffff' },
+  leaves: { n: 120, fall: 0.7, wind: 1.4, top: 9, size: 0.16, alpha: 0.95, streak: 0, c1: '#e0862b', c2: '#c9a227' },
+  sand: { n: 600, fall: 0.15, wind: 6, top: 1.6, size: 0.07, alpha: 0.6, streak: 0, c1: '#e8d1a0', c2: '#fff3d6' },
+};
+export const WEATHER_KINDS = Object.keys(WEATHER);
+
+export class Weather {
+  constructor(scene, kind, q = { weather: 1 }) {
+    const W = WEATHER[kind]; this.kind = kind; this.W = W;
+    const span = COURT.length / 2 + 6, depth = COURT.width / 2 + 6, R = (() => { let s = 4242; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
+    const seed = new Float32Array(W.n * 4);
+    for (let i = 0; i < W.n; i++) seed.set([(R() * 2 - 1) * span, R() * W.top, (R() * 2 - 1) * depth, R()], i * 4);
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
+    this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(W.n * 3), 3)); // unused, keeps three happy
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: WX_VERT, fragmentShader: WX_FRAG, transparent: true, depthWrite: false,
+      uniforms: { uTime: { value: 0 }, uScale: { value: 400 }, uFall: { value: W.fall }, uWind: { value: W.wind }, uTop: { value: W.top }, uSize: { value: W.size }, uSpanX: { value: span }, uAlpha: { value: W.alpha }, uStreak: { value: W.streak }, uC1: { value: new THREE.Color(W.c1) }, uC2: { value: new THREE.Color(W.c2) } },
+    });
+    this.pts = new THREE.Points(this.geo, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 4;
+    scene.add(this.pts);
+    this.splashT = 0; this.setQuality(q);
+  }
+  setQuality(q) { const k = q.weather ?? 1; this.k = k; this.geo.setDrawRange(0, Math.round(this.W.n * k)); this.pts.visible = k > 0; }
+  update(dt, vfx) {
+    this.mat.uniforms.uTime.value += dt;
+    if (this.kind === 'rain' && vfx && this.k > 0) { // splashes on the court
+      this.splashT += dt * 45 * this.k;
+      while (this.splashT > 1) {
+        this.splashT--;
+        const x = (vfx.R() * 2 - 1) * (COURT.length / 2), z = (vfx.R() * 2 - 1) * (COURT.width / 2);
+        vfx.soft.spawn(x, 0.03, z, 0, 0.6, 0, SWEAT, 0.05, 0.22, { grow: 0.5, alpha: 0.6 });
+      }
+    }
+  }
+  resize(h) { this.mat.uniforms.uScale.value = h * 0.6; }
+  dispose() { this.geo.dispose(); this.mat.dispose(); this.pts.removeFromParent(); }
+}

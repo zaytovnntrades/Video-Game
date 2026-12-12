@@ -7,40 +7,114 @@ import { COURT } from '../sim/rules.js';
 import { Athlete } from './athlete.js';
 import { buildVenue } from './venues.js';
 import { QUALITY, applyScene } from './quality.js';
-import { Vfx } from './vfx.js';
+import { Vfx, Weather } from './vfx.js';
+
+// which weather each outdoor venue gets on Auto
+const VENUE_WEATHER = { night: 'rain', playground: 'leaves', school: 'leaves', beach: 'sand' };
 
 const L2 = COURT.length / 2, W2 = COURT.width / 2;
 
-export function courtTexture(rules, colors, { wood = true, base = '#c99a5e', line = '#fafafa', paint = 0.75 } = {}) {
+// Seeded so a team's floor looks the same every game (visual only, not the game's RNG).
+function texRand(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const hashStr = (str) => { let h = 2166136261; for (const ch of str) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+
+// Hardwood: staggered maple boards with per-board tone, grain and seams.
+function paintWood(g, W, H, base, R) {
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  const row = 11; // ~0.15 m boards running the length of the court
+  const tone = (v) => `rgba(${v > 0 ? '255,232,196' : '110,62,24'},${Math.abs(v)})`;
+  for (let y = 0; y < H; y += row) {
+    let x = -R() * 260;
+    while (x < W) {
+      const len = 140 + R() * 260;
+      g.fillStyle = tone((R() - 0.5) * 0.22); g.fillRect(x, y, len, row);
+      for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(95,52,18,${0.05 + R() * 0.07})`; g.fillRect(x + R() * len, y + 1 + R() * (row - 3), 18 + R() * 90, 1); }
+      if (R() < 0.08) { g.fillStyle = 'rgba(80,40,12,0.18)'; g.beginPath(); g.ellipse(x + R() * len, y + row / 2, 4, 2, 0, 0, Math.PI * 2); g.fill(); } // knot
+      g.fillStyle = 'rgba(60,30,10,0.35)'; g.fillRect(x, y, 1.2, row); // end seam
+      x += len;
+    }
+    g.fillStyle = 'rgba(60,30,10,0.22)'; g.fillRect(0, y, W, 1); // side seam
+  }
+  const sheen = g.createLinearGradient(0, 0, W, H); // light falloff toward the corners
+  sheen.addColorStop(0, 'rgba(0,0,0,0.10)'); sheen.addColorStop(0.5, 'rgba(255,255,255,0.06)'); sheen.addColorStop(1, 'rgba(0,0,0,0.10)');
+  g.fillStyle = sheen; g.fillRect(0, 0, W, H);
+}
+// Outdoor surface: speckled asphalt / sport coating with cracks and wear.
+function paintHard(g, W, H, base, R, worn) {
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 30000; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${R() * 0.08})`; g.fillRect(R() * W, R() * H, 2, 2); }
+  if (!worn) return;
+  for (let i = 0; i < 9; i++) { // patches of wear
+    const x = R() * W, y = R() * H, r = 60 + R() * 160, gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(255,255,255,0.07)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1.5;
+  for (let i = 0; i < 7; i++) { // cracks
+    let x = R() * W, y = R() * H; g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 10; k++) { x += (R() - 0.5) * 70; y += (R() - 0.5) * 70; g.lineTo(x, y); }
+    g.stroke();
+  }
+}
+// Team crest at centre court: ring in the trim colour, abbreviation in a bold italic.
+function paintCrest(g, cx, cy, r, team, colors) {
+  g.save();
+  g.fillStyle = colors[0]; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+  g.lineWidth = r * 0.12; g.strokeStyle = team.color2 || '#ffffff'; g.beginPath(); g.arc(cx, cy, r * 0.86, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = r * 0.04; g.strokeStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(cx, cy, r * 0.7, 0, Math.PI * 2); g.stroke();
+  g.translate(cx, cy); g.rotate(-Math.PI / 2); // reads upright from the broadcast side
+  g.font = `italic 900 ${Math.round(r * 0.78)}px Impact, "Arial Black", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = r * 0.1; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.strokeText(team.abbr, 0, r * 0.04);
+  g.fillStyle = team.color2 || '#ffffff'; g.fillText(team.abbr, 0, r * 0.04);
+  g.restore();
+}
+
+// opts.team = { abbr, name, color2 } puts the home team's identity on the floor.
+export function courtTexture(rules, colors, { wood = true, base = '#c99a5e', line = '#fafafa', paint = 0.75, team = null, worn = true } = {}) {
   const W = 2048, H = Math.round(W * COURT.width / COURT.length), s = W / COURT.length;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = base; g.fillRect(0, 0, W, H);
-  if (wood) {
-    for (let y = 0; y < H; y += 9) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '120,70,30' : '255,230,190'},${0.05 + Math.random() * 0.06})`; g.fillRect(0, y, W, 8); }
-    for (let i = 0; i < 900; i++) { g.fillStyle = 'rgba(90,50,20,0.06)'; g.fillRect(Math.random() * W, Math.random() * H, 30 + Math.random() * 120, 1); }
-  } else { // asphalt / sport surface speckle
-    for (let i = 0; i < 26000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.08})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
-  }
+  const R = texRand(hashStr((team?.abbr || 'X') + base));
+  if (wood) paintWood(g, W, H, base, R); else paintHard(g, W, H, base, R, worn);
   const X = (x) => (x + L2) * s, Z = (z) => (z + W2) * s;
+  if (wood && team) { // stained border band in team colour, outside the sidelines
+    g.fillStyle = colors[0]; g.globalAlpha = 0.85;
+    g.fillRect(0, 0, W, 0.55 * s); g.fillRect(0, H - 0.55 * s, W, 0.55 * s); g.globalAlpha = 1;
+  }
   g.lineWidth = 4; g.strokeStyle = line;
   for (const sd of [-1, 1]) {
     const bx = sd * L2, keyW = COURT.laneHalf * 2, ftx = sd * (COURT.boardX - COURT.ftDist);
-    g.fillStyle = sd > 0 ? colors[0] : colors[1];
+    // paint: home colour at both ends on a team floor, else one colour per end
+    g.fillStyle = team ? colors[0] : sd > 0 ? colors[0] : colors[1];
     g.globalAlpha = paint; g.fillRect(Math.min(X(bx), X(ftx)), Z(-keyW / 2), Math.abs(X(bx) - X(ftx)), keyW * s); g.globalAlpha = 1;
+    if (team) { // trim-colour inner pinstripe
+      g.strokeStyle = team.color2 || '#fff'; g.lineWidth = 2; g.globalAlpha = 0.7;
+      const ins = 0.12 * s; g.strokeRect(Math.min(X(bx), X(ftx)) + ins, Z(-keyW / 2) + ins, Math.abs(X(bx) - X(ftx)) - ins * 2, keyW * s - ins * 2);
+      g.globalAlpha = 1; g.strokeStyle = line; g.lineWidth = 4;
+    }
     g.strokeRect(Math.min(X(bx), X(ftx)), Z(-keyW / 2), Math.abs(X(bx) - X(ftx)), keyW * s);
     g.beginPath(); g.arc(X(ftx), Z(0), 1.83 * s, 0, Math.PI * 2); g.stroke();
+    // lane hash marks
+    for (const zz of [-keyW / 2, keyW / 2]) for (const d of [2.13, 3.05, 3.96, 4.88]) {
+      const hx = X(bx - sd * d), dz = Math.sign(zz) * 0.15 * s; g.beginPath(); g.moveTo(hx, Z(zz)); g.lineTo(hx, Z(zz) + dz); g.stroke();
+    }
     const hx = sd * COURT.hoopX, r = rules.three, cz = Math.min(rules.corner3Z, W2 - 0.91);
     const ang = Math.asin(Math.min(1, cz / r)), cornerX = hx - sd * Math.cos(ang) * r;
     g.beginPath(); g.moveTo(X(bx), Z(-cz)); g.lineTo(X(cornerX), Z(-cz)); g.stroke();
     g.beginPath(); g.moveTo(X(bx), Z(cz)); g.lineTo(X(cornerX), Z(cz)); g.stroke();
     g.beginPath(); if (sd > 0) g.arc(X(hx), Z(0), r * s, Math.PI - ang, Math.PI + ang); else g.arc(X(hx), Z(0), r * s, -ang, ang); g.stroke();
     g.beginPath(); if (sd > 0) g.arc(X(hx), Z(0), 1.22 * s, Math.PI / 2, Math.PI * 1.5); else g.arc(X(hx), Z(0), 1.22 * s, -Math.PI / 2, Math.PI / 2); g.stroke();
+    if (team) { // team name along each baseline
+      g.save(); g.translate(X(bx - sd * 0.9), H / 2); g.rotate(sd > 0 ? -Math.PI / 2 : Math.PI / 2);
+      g.font = `italic 900 ${Math.round(0.75 * s)}px Impact, "Arial Black", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.globalAlpha = 0.85; g.fillStyle = colors[0]; g.fillText((team.mascot || (team.name || '').split(' ').pop()).toUpperCase(), 0, 0); g.restore(); g.globalAlpha = 1;
+    }
   }
   g.strokeRect(2, 2, W - 4, H - 4);
   g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke();
+  if (team) paintCrest(g, W / 2, H / 2, 1.83 * s, team, colors);
+  else { g.fillStyle = colors[0]; g.globalAlpha = 0.6; g.beginPath(); g.arc(W / 2, H / 2, 1.83 * s, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
   g.beginPath(); g.arc(W / 2, H / 2, 1.83 * s, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = colors[0]; g.globalAlpha = 0.6; g.beginPath(); g.arc(W / 2, H / 2, 1.83 * s, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+  // pre-filtered texture with mipmaps keeps the lines crisp at grazing camera angles
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
@@ -72,6 +146,16 @@ export class CourtView {
     });
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
     this.vfx = new Vfx(scene, { outdoor: !['arena', 'rec'].includes(opts.venue || 'arena') });
+    const outdoor = !['arena', 'rec', 'champ'].includes(opts.venue || 'arena');
+    const wx = !outdoor || opts.weather === 'clear' ? null : opts.weather === 'rain' ? 'rain' : VENUE_WEATHER[opts.venue];
+    if (wx) {
+      this.weather = new Weather(scene, wx);
+      if (wx === 'rain') scene.traverse((o) => { // wet court: darker and shinier
+        if (!o.userData.court) return;
+        o.material.roughness = Math.max(0.42, o.material.roughness * 0.75); o.material.color.multiplyScalar(0.8);
+        o.material.envMapIntensity = 1.4;
+      });
+    }
     this.setQuality(opts.quality || QUALITY.high, false);
     this.camMode = 'broadcast'; this.camX = 0; this.camYaw = 0; this.hype = 0.2;
   }
@@ -109,6 +193,7 @@ export class CourtView {
     const shadowsChanged = this.q && this.q.shadows !== q.shadows;
     this.q = q; applyScene(this.scene, q, recompile && shadowsChanged); this.vfx.setQuality(q);
     if (this.venue.flashes) this.venue.flashes.visible = q.flashes;
+    this.venue.setGloss?.(q.gloss); this.weather?.setQuality(q);
   }
   setCamera(mode) { this.camMode = mode; if (mode === 'replay') { this.rT = 0; this.rPos = this.rLook = null; } }
   replayFocus(id, hx) { this.focus = { id, hx }; }
@@ -181,7 +266,7 @@ export class CourtView {
       cam.position.copy(this.camPos); cam.lookAt(tx + sg * 6, 1.4, tz * 0.3);
       this.camYaw = sg > 0 ? -Math.PI / 2 : Math.PI / 2;
     }
-    this.vfx.update(dt, g, cam, this.ballFast);
+    this.vfx.update(dt, g, cam, this.ballFast); this.weather?.update(dt, this.vfx);
   }
 
   swish(side, dunk = false) {
@@ -194,7 +279,9 @@ export class CourtView {
       case 'score': {
         const hx = g.hoopX(e.side), sd = Math.sign(hx);
         if (e.kind.includes('Dunk')) {
-          V.shake(0.55); V.sparks(hx, COURT.rimY, 0, 22, undefined, 5); V.dunkLight(hx - sd * 0.6, COURT.rimY + 0.4, 0);
+          V.shake(e.oop ? 0.75 : 0.55); V.sparks(hx, COURT.rimY, 0, e.oop ? 34 : 22, undefined, 5); V.dunkLight(hx - sd * 0.6, COURT.rimY + 0.4, 0);
+          if (e.oop) V.sparks(hx, COURT.rimY + 0.3, 0, 18, new THREE.Color('#ff7a2a'), 3.5);
+          if (e.oop && e.assist >= 0 && this.pm[e.assist]) this.pm[e.assist].react('celebrate', 1.6);
           if (pl) { V.sweat(pl.x, pl.y + (pl.p.height || 2), pl.z, 8); this.pm[pl.id]?.react('yell', 1.1); }
         } else if (e.three) V.sparks(hx, COURT.rimY - 0.2, 0, 12, new THREE.Color('#8fe3ff'), 2.5);
         if (pl) this.pm[pl.id]?.react('celebrate', 1.4);
@@ -212,11 +299,11 @@ export class CourtView {
   }
   resize(w, h) {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    this.vfx.resize(this.r.getDrawingBufferSize(new THREE.Vector2()).y);
+    const bh = this.r.getDrawingBufferSize(new THREE.Vector2()).y; this.vfx.resize(bh); this.weather?.resize(bh);
   }
   dispose() {
     for (const m of this.pm) m?.dispose();
-    this.venue.dispose?.(); this.vfx.dispose();
+    this.venue.dispose?.(); this.vfx.dispose(); this.weather?.dispose();
     this.env?.dispose();
     this.scene.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
   }

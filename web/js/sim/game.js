@@ -6,6 +6,8 @@
 // moment it is released (attributes, distance, contest, fatigue, timing), then
 // the flight plays that result out. Possession and violations follow from it.
 import { COURT } from './rules.js';
+export let OOP_CHANCE = 0.3; // share of eligible lobs thrown as alley-oops
+export function setOopChance(v) { OOP_CHANCE = v; }
 import * as M from './model.js';
 import { mulberry32 } from './rng.js';
 import { think } from './ai.js';
@@ -596,7 +598,7 @@ export class Game {
     const sx = pl.x, sz = pl.z, sy = pl.p.height + 0.35 + pl.y;
     b.x = sx; b.y = sy; b.z = sz;
     const tFlight = kind.includes('Dunk') ? 0.12 : kind === 'layup' ? 0.45 : 0.55 + dist * 0.06;
-    b.shot = { by: pl.id, side, kind, value, made, three, t: 0, T: tFlight, from: { x: sx, y: sy, z: sz }, blocked: !!blocker, fouled: fouled ? cd.id : -1, assist: this.assistFor(pl), buzzer: this.clock === 0 };
+    b.shot = { by: pl.id, side, kind, value, made, three, t: 0, T: tFlight, from: { x: sx, y: sy, z: sz }, blocked: !!blocker, fouled: fouled ? cd.id : -1, assist: this.assistFor(pl), buzzer: this.clock === 0, oop: !!a?.oop };
     this.emit({ t: 'shot', who: pl.id, kind, value, timing, chance: pr, contest: c });
     if (blocker) {
       blocker.stats.blk++;
@@ -625,7 +627,7 @@ export class Game {
       pl.stats.fgm++; if (s.three) pl.stats.tpm++;
       if (s.assist >= 0) this.ps[s.assist].stats.ast++;
       this.lastPass = null;
-      this.emit({ t: 'score', who: pl.id, side: s.side, pts: s.value, kind: s.kind, three: s.three, assist: s.assist, buzzer: s.buzzer || (this.clock === 0 && this.rules.periodMinutes > 0) });
+      this.emit({ t: 'score', who: pl.id, side: s.side, pts: s.value, kind: s.kind, three: s.three, assist: s.assist, oop: s.oop, buzzer: s.buzzer || (this.clock === 0 && this.rules.periodMinutes > 0) });
       this.addPoints(s.side, s.value, pl);
       if (this.over) return;
       if (s.fouled >= 0) { this.freeThrows(pl, 1); return; } // and-one
@@ -714,8 +716,14 @@ export class Game {
       const dd = hyp(pl.x + ax * u - o.x, pl.z + az * u - o.z);
       if (this.R() < M.interceptChance(o.p, pl.p, dd) * (o.shook > 0 ? 0.2 : 1)) { thief = o; tt = u; break; }
     }
+    // alley-oop: a lob to a teammate cutting hard at the rim who can finish above it
+    const hx = this.hoopX(pl.side), cut = (hx - to.x) * to.vx + (0 - to.z) * to.vz > 0;
+    const oop = !thief && !this.sides[pl.side].needClear && hyp(tx - hx, tz) < 2.6 && hyp(to.vx, to.vz) > 3 && cut
+      && M.canDunk(to.p, 1.4) && to.p.a.vertical >= 60 && to.p.a.drivingDunk >= 60
+      && Math.min(...this.opponents(pl).map((o) => hyp(o.x - to.x, o.z - to.z))) > 1.1 && this.R() < OOP_CHANCE;
+    if (oop) { tx = hx - Math.sign(hx) * 0.8; tz = clamp(to.z * 0.3, -0.6, 0.6); T = Math.max(0.45, hyp(tx - pl.x, tz - pl.z) / (sp * 0.8)); }
     b.state = 'pass'; b.owner = -1; b.lastTouch = pl.side;
-    b.pass = { from: pl.id, to: thief ? thief.id : to.id, t: 0, T: T * tt, sx: pl.x, sz: pl.z, tx: pl.x + (tx - pl.x) * tt, tz: pl.z + (tz - pl.z) * tt, thief: !!thief };
+    b.pass = { from: pl.id, to: thief ? thief.id : to.id, t: 0, T: T * tt, sx: pl.x, sz: pl.z, tx: pl.x + (tx - pl.x) * tt, tz: pl.z + (tz - pl.z) * tt, thief: !!thief, oop };
     this.lastPass = { from: pl.id, to: to.id, time: this.time };
     if (pl.p.style === 'playmaker') { to.boost = 0.04; to.boostT = 2.5; }
     this.emit({ t: 'pass', who: pl.id, to: to.id, stolen: !!thief });
@@ -746,9 +754,22 @@ export class Game {
     if (b.state === 'pass') {
       const p = b.pass; p.t += dt;
       const k = Math.min(1, p.t / p.T);
-      b.x = p.sx + (p.tx - p.sx) * k; b.z = p.sz + (p.tz - p.sz) * k; b.y = 1.2 + Math.sin(k * Math.PI) * 0.4;
+      b.x = p.sx + (p.tx - p.sx) * k; b.z = p.sz + (p.tz - p.sz) * k;
+      b.y = p.oop ? 1.4 + (COURT.rimY + 0.4 - 1.4) * k + Math.sin(k * Math.PI) * 1.6 : 1.2 + Math.sin(k * Math.PI) * 0.4;
+      const r0 = this.ps[p.to];
+      if (p.oop && !r0.act && r0.y <= 0 && p.T - p.t < 0.42) { // leave the floor to meet the lob
+        r0.vy = 4.4 + 1.2 * ((r0.p.a.vertical - 25) / 74); r0.y = 0.001; r0.act = { type: 'jump', t: 0, oop: true };
+        r0.vx = (b.x + (p.tx - b.x) - r0.x) * 2.2; r0.vz = (p.tz - r0.z) * 2.2;
+      }
       if (k >= 1) {
         const r = this.ps[p.to];
+        if (p.oop && hyp(r.x - b.x, r.z - b.z) < 1.8) { // caught in the air: straight into the slam
+          this.give(r); const hx = this.hoopX(r.side), d = hyp(hx - r.x, r.z) || 1;
+          r.act = { type: 'finish', t: 0, dur: 0.22, kind: 'drivingDunk', oop: true, vx: ((hx - r.x) / d) * 3, vz: (-r.z / d) * 3, human: false };
+          r.y = Math.max(r.y, 0.6); r.vy = Math.max(r.vy, 1.5);
+          this.emit({ t: 'oop', who: r.id, from: p.from });
+          return;
+        }
         if (hyp(r.x - b.x, r.z - b.z) < 2.8 || p.thief) {
           if (p.thief) { r.stats.stl++; this.ps[p.from].stats.tov++; this.emit({ t: 'steal', who: r.id, from: p.from }); this.lastPass = null; }
           this.give(r);

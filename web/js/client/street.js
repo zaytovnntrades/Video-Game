@@ -71,7 +71,7 @@ function ground(scene, color, size = 160, map = null) {
 }
 function court(scene, game, colors, courtTexture, { base, line = '#f4f4f4', wood = false, rough = 0.75, paint = 0.8 }) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(COURT.length, COURT.width), std('#ffffff', { map: courtTexture(game.rules, colors, { wood, base, line, paint }), roughness: rough }));
-  m.rotation.x = -Math.PI / 2; m.receiveShadow = true; scene.add(m);
+  m.rotation.x = -Math.PI / 2; m.receiveShadow = true; m.userData.court = true; scene.add(m);
   const apron = new THREE.Mesh(new THREE.PlaneGeometry(COURT.length + 3, COURT.width + 3), std(new THREE.Color(base).multiplyScalar(0.8), { roughness: 0.95 }));
   apron.rotation.x = -Math.PI / 2; apron.position.y = -0.01; apron.receiveShadow = true; scene.add(apron);
 }
@@ -225,7 +225,7 @@ function build(scene, key, { game, colors, courtTexture }) {
     court(scene, game, colors, courtTexture, { base: '#2c2f36', paint: 0.75, rough: 0.55 });
     fence(scene, kit, -L2 - 2.5, -W2 - 3, L2 + 2.5, -W2 - 3, 5.5, fenceTex, dark); fence(scene, kit, -L2 - 2.5, -W2 - 3, -L2 - 2.5, W2 + 2, 5.5, fenceTex, dark); fence(scene, kit, L2 + 2.5, -W2 - 3, L2 + 2.5, W2 + 2, 5.5, fenceTex, dark);
     for (const [x, z] of [[-L2 - 3, -W2 - 3.5], [L2 + 3, -W2 - 3.5], [-L2 - 3, W2 + 2.5], [L2 + 3, W2 + 2.5]]) {
-      const s = lightPole(scene, kit, x, z, 11, [x * 0.35, 0, z * 0.2], dark, lamp, 0xe8f0ff, 1400);
+      const s = lightPole(scene, kit, x, z, 11, [x * 0.35, 0, z * 0.2], dark, lamp, 0xe8f0ff, z < 0 ? 560 : 260); // camera-side poles dimmer: no glare in the foreground
       if (z < 0) { s.castShadow = true; s.shadow.mapSize.set(1024, 1024); }
     }
     const lit = windows(0.45, '#151a26', R);

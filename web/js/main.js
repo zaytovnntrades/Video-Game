@@ -348,7 +348,7 @@ class App {
       switch (e.t) {
         case 'score':
           this.view.swish(e.side, e.kind.includes('Dunk')); this.view.cheer(e.pts >= 3 || e.kind.includes('Dunk') ? 1 : 0.6); this.sfx.play('swish'); this.sfx.play(e.pts >= 3 || e.kind.includes('Dunk') ? 'big' : 'cheer');
-          this.pop(e.kind.includes('Dunk') ? 'SLAM!' : e.three ? `${pl.p.name.split(' ')[1]} FROM DEEP!` : `+${e.pts} ${pl.p.name.split(' ')[1]}`);
+          this.pop(e.oop ? 'ALLEY-OOP!' : e.kind.includes('Dunk') ? 'SLAM!' : e.three ? `${pl.p.name.split(' ')[1]} FROM DEEP!` : `+${e.pts} ${pl.p.name.split(' ')[1]}`);
           this.trashTalk(e.side);
           break;
         case 'miss': this.sfx.play('rim'); break;
@@ -443,7 +443,7 @@ class App {
   highlight(e) {
     const g = this.game;
     let hl = null;
-    if (e.t === 'score' && (e.kind.includes('Dunk') || e.three || e.buzzer)) hl = { id: e.who, hx: g.hoopX(e.side), side: e.side, score: true, buzzer: !!e.buzzer, label: e.buzzer ? 'BUZZER BEATER' : e.kind.includes('Dunk') ? 'SLAM' : 'FROM DEEP' };
+    if (e.t === 'score' && (e.kind.includes('Dunk') || e.three || e.buzzer)) hl = { id: e.who, hx: g.hoopX(e.side), side: e.side, score: true, buzzer: !!e.buzzer, label: e.buzzer ? 'BUZZER BEATER' : e.oop ? 'ALLEY-OOP' : e.kind.includes('Dunk') ? 'SLAM' : 'FROM DEEP' };
     else if (e.t === 'block') hl = { id: e.who, hx: g.hoopX(g.ps[e.on].side), label: 'REJECTED' };
     else if (e.t === 'shook') hl = { id: e.by, hx: g.hoopX(g.ps[e.by].side), label: 'ANKLE BREAKER' };
     if (!hl) return;
@@ -587,6 +587,7 @@ class App {
     $('#set-gfx').innerHTML = QUALITY_KEYS.map((k) => `<option value="${k}">${k === 'auto' ? 'Auto (adjusts to keep 60 fps)' : QUALITY[k].name}</option>`).join('');
     $('#set-gfx').value = s.gfx || 'auto';
     $('#set-gfx').onchange = (e) => { s.gfx = e.target.value; this.quality.set(s.gfx); this.applyQuality(); this.persist(); };
+    $('#set-weather').value = s.weather || 'auto'; $('#set-weather').onchange = (e) => { s.weather = e.target.value; this.persist(); };
     $('#set-fps').checked = !!s.showFps; $('#set-fps').onchange = (e) => { s.showFps = e.target.checked; $('#fps').hidden = !s.showFps; this.persist(); };
     $('#set-comm').checked = s.commentary !== false; $('#set-comm').onchange = (e) => { s.commentary = e.target.checked; this.persist(); };
     $('#set-replay').checked = s.replays !== false; $('#set-replay').onchange = (e) => { s.replays = e.target.checked; this.persist(); };

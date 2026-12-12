@@ -198,3 +198,25 @@ test('career lock: the human only controls their own player, who is never subbed
   for (let i = 0; i < 60 * 200 && !g.over; i++) { g.step({ 0: blankInput() }); assert.ok([me, -1].includes(g.sides[0].ctrl), "never controls a teammate"); }
   assert.ok(g.ps[me].onCourt || g.ps[me].out, 'still on the floor unless fouled out');
 });
+
+test('alley-oops: lobs to cutters get caught in the air and slammed, with an assist', async () => {
+  const { setOopChance, OOP_CHANCE } = await import('../web/js/sim/game.js');
+  const prev = OOP_CHANCE; setOopChance(1);
+  try {
+    const teams = generateTeams(3);
+    let oops = 0, slams = 0;
+    for (let k = 0; k < 2 && slams === 0; k++) {
+      const g = new Game({ sides: [teams[k], teams[k + 6]], rules: { ...RULESETS.pro, periodMinutes: 2 }, seed: 11 + k });
+      while (!g.over && g.time < 2400) {
+        g.step({});
+        for (const e of g.events) {
+          if (e.t === 'oop') oops++;
+          if (e.t === 'score' && e.oop) { slams++; assert.ok(e.kind.includes('Dunk')); assert.ok(e.assist >= 0 && e.assist !== e.who, 'the lob counts as an assist'); }
+        }
+        g.events.length = 0;
+      }
+    }
+    assert.ok(oops > 0, 'some lobs were caught');
+    assert.ok(slams > 0, 'some alley-oops were scored');
+  } finally { setOopChance(prev); }
+});

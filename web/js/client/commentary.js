@@ -18,6 +18,7 @@ const LINES = {
   andOne: ['And one! {n} draws the contact and scores.'],
   missThree: ['{n} for three... off the rim.', '{n} launches from deep, no good.'],
   miss: ['{n} misses.', '{n} can’t get it to fall.', 'Off the iron from {n}.'],
+  oop: ['ALLEY-OOP! {a} lobs, {n} throws it down!', 'Off the lob from {a} — {n} SLAMS it!', '{a} to {n}... ALLEY-OOP!', 'Up top! {n} finishes the oop from {a}!'],
   block: ['REJECTED by {n}!', '{n} sends it back!', 'Get that outta here! {n} with the block!', '{n} swats it away!'],
   steal: ['{n} picks the pocket!', 'Stolen by {n}!', '{n} jumps the lane!', 'Turnover! {n} with the steal.'],
   shook: ['{b} breaks {n}’s ankles!', 'Oh! {n} is on the floor! {b} with the handle!', '{b} shakes {n} loose!'],
@@ -58,6 +59,7 @@ export class Commentator {
     switch (e.t) {
       case 'score': {
         const k = e.kind;
+        if (e.oop) return { text: fill(pick(R, LINES.oop), { n, a: nm(e.assist >= 0 ? e.assist : e.who) }), big: true };
         let t = fill(pick(R, e.buzzer ? LINES.buzzer : k.includes('Dunk') ? LINES.dunk : e.three ? LINES.three : k === 'layup' ? LINES.layup : k === 'closeShot' ? LINES.close : LINES.mid), { n });
         if (e.assist >= 0 && R() < 0.7) t += fill(pick(R, LINES.assist), { a: nm(e.assist) });
         const extra = this.afterScore(e);

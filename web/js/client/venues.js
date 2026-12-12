@@ -55,8 +55,17 @@ export function buildArena(scene, { game, colors, courtTexture, surface = null }
   scene.add(key);
   for (const x of [-12, 12]) { const s = new THREE.SpotLight(0xffffff, 300, 60, 0.6, 0.6); s.position.set(x, 22, 10); s.target.position.set(x * 0.6, 0, 0); scene.add(s, s.target); }
   // glossy hardwood + team-coloured apron
-  const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT.length, COURT.width), new THREE.MeshStandardMaterial({ map: courtTexture(game.rules, colors, surface || undefined), roughness: surface?.rough ?? 0.22, metalness: 0.0 }));
+  const home = game.sides[0], team = { abbr: home.abbr, name: home.name, color2: home.color2 };
+  const map = courtTexture(game.rules, colors, { ...(surface || {}), team });
+  const rough = surface?.rough ?? 0.22;
+  const matte = new THREE.MeshStandardMaterial({ map, roughness: rough + 0.12, metalness: 0.0 });
+  let gloss = null; // clearcoat varnish, only on High (one extra shader, built when first used)
+  const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT.length, COURT.width), matte);
   court.rotation.x = -Math.PI / 2; court.receiveShadow = true; scene.add(court);
+  const setGloss = (on) => {
+    if (on && !gloss) gloss = new THREE.MeshPhysicalMaterial({ map, roughness: rough + 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 });
+    court.material = on ? gloss : matte;
+  };
   const apronC = new THREE.Color(colors[0]).multiplyScalar(0.35);
   const apron = new THREE.Mesh(new THREE.PlaneGeometry(COURT.length + 10, COURT.width + 9), new THREE.MeshStandardMaterial({ color: apronC, roughness: 0.4 }));
   apron.rotation.x = -Math.PI / 2; apron.position.y = -0.01; apron.receiveShadow = true; scene.add(apron);
@@ -138,7 +147,7 @@ export function buildArena(scene, { game, colors, courtTexture, surface = null }
   flashes.frustumCulled = false; scene.add(flashes);
   const FR = mulberry32(5); // visual-only randomness, separate from the game's
   return {
-    envIntensity: 0.45, padColor: colors[0], flashes,
+    envIntensity: 0.45, padColor: colors[0], flashes, setGloss,
     update(dt, hype, g, info) {
       fans.uni.uTime.value += dt; fans.uni.uHype.value += (hype - fans.uni.uHype.value) * Math.min(1, dt * 4); ledTex.offset.x += dt * 0.05; drawScore(info);
       const rate = hype > 0.7 ? (hype - 0.6) * 90 : 0; // flashes per second
