@@ -76,7 +76,7 @@ export function courtTexture(rules, colors, { wood = true, base = '#c99a5e', lin
   const R = texRand(hashStr((team?.abbr || 'X') + base));
   if (wood) paintWood(g, W, H, base, R); else paintHard(g, W, H, base, R, worn);
   const X = (x) => (x + L2) * s, Z = (z) => (z + W2) * s;
-  if (wood && team) { // stained border band in team colour, outside the sidelines
+  if (team) { // border band in team colour, outside the sidelines
     g.fillStyle = colors[0]; g.globalAlpha = 0.85;
     g.fillRect(0, 0, W, 0.55 * s); g.fillRect(0, H - 0.55 * s, W, 0.55 * s); g.globalAlpha = 1;
   }
@@ -103,11 +103,13 @@ export function courtTexture(rules, colors, { wood = true, base = '#c99a5e', lin
     g.beginPath(); g.moveTo(X(bx), Z(cz)); g.lineTo(X(cornerX), Z(cz)); g.stroke();
     g.beginPath(); if (sd > 0) g.arc(X(hx), Z(0), r * s, Math.PI - ang, Math.PI + ang); else g.arc(X(hx), Z(0), r * s, -ang, ang); g.stroke();
     g.beginPath(); if (sd > 0) g.arc(X(hx), Z(0), 1.22 * s, Math.PI / 2, Math.PI * 1.5); else g.arc(X(hx), Z(0), 1.22 * s, -Math.PI / 2, Math.PI / 2); g.stroke();
-    if (team) { // team name along each baseline
-      g.save(); g.translate(X(bx - sd * 0.9), H / 2); g.rotate(sd > 0 ? -Math.PI / 2 : Math.PI / 2);
-      g.font = `italic 900 ${Math.round(0.75 * s)}px Impact, "Arial Black", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.globalAlpha = 0.85; g.fillStyle = colors[0]; g.fillText((team.mascot || (team.name || '').split(' ').pop()).toUpperCase(), 0, 0); g.restore(); g.globalAlpha = 1;
-    }
+  }
+  if (team) { // full team name in the sideline bands, each half of the court
+    g.font = `italic 900 ${Math.round(0.42 * s)}px Impact, "Arial Black", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = team.color2 || '#ffffff'; g.globalAlpha = 0.9;
+    const label = (team.name || team.abbr).toUpperCase();
+    for (const qx of [W * 0.25, W * 0.75]) { g.fillText(label, qx, H - 0.28 * s); g.save(); g.translate(qx, 0.28 * s); g.rotate(Math.PI); g.fillText(label, 0, 0); g.restore(); }
+    g.globalAlpha = 1;
   }
   g.strokeRect(2, 2, W - 4, H - 4);
   g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke();

@@ -319,3 +319,4 @@ table.cmp { border-collapse: collapse; font-size: 13px; } table.cmp td { text-al
 
 #fps { position: absolute; left: calc(8px + var(--safe-l)); bottom: calc(4px + var(--safe-b)); font: 600 11px ui-monospace, monospace; color: #9fe7ff; background: rgba(0, 0, 0, 0.5); padding: 2px 6px; border-radius: 4px; pointer-events: none; z-index: 20; }
 #replay { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 10, 0.55) 100%); }
+#btn-rv-done { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.5); } /* always reachable on short phone screens */

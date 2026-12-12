@@ -218,7 +218,7 @@ const methods = {
   launch(sides, rules, { humans = [], controllers = {}, venue = 'arena', kitStyle = null, lock = {}, cards = true }) {
     const ctx = this.ctx, deck = this.deckIds();
     this.game = new this.GameClass({ sides, rules, seed: rnd(), difficulty: ctx.difficulty, humans, controllers, cards, decks: { [ctx.side]: deck }, manualCards: [ctx.side], lock });
-    const kit = kitStyle ? (si) => { const sd = this.game.sides[si]; return { jersey: sd.color, trim: sd.color2, shorts: si % 2 ? sd.color : sd.color2, style: kitStyle }; } : null;
+    const kit = kitStyle ? (si) => { const sd = this.game.sides[si]; return { jersey: sd.color, trim: sd.color2, shorts: si % 2 ? sd.color : sd.color2, style: kitStyle, abbr: sd.abbr }; } : null;
     this.view = new this.ViewClass(this.renderer, this.game, { venue, pmrem: this.pmrem, kit, quality: this.quality.q, weather: this.save.settings.weather });
     this.resize();
     const [a, b] = this.game.sides;

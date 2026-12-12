@@ -59,7 +59,7 @@ export class Commentator {
     switch (e.t) {
       case 'score': {
         const k = e.kind;
-        if (e.oop) return { text: fill(pick(R, LINES.oop), { n, a: nm(e.assist >= 0 ? e.assist : e.who) }), big: true };
+        if (e.oop) { const extra = this.afterScore(e), t = fill(pick(R, LINES.oop), { n, a: nm(e.assist >= 0 ? e.assist : e.who) }); return { text: extra ? t + ' ' + extra : t, big: true }; }
         let t = fill(pick(R, e.buzzer ? LINES.buzzer : k.includes('Dunk') ? LINES.dunk : e.three ? LINES.three : k === 'layup' ? LINES.layup : k === 'closeShot' ? LINES.close : LINES.mid), { n });
         if (e.assist >= 0 && R() < 0.7) t += fill(pick(R, LINES.assist), { a: nm(e.assist) });
         const extra = this.afterScore(e);

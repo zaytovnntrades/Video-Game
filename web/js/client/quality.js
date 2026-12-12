@@ -20,7 +20,7 @@ export class QualityManager {
   set(setting) {
     this.setting = setting || 'auto';
     this.level = this.setting === 'auto' ? startLevel() : this.setting;
-    this.samples = []; this.goodFor = 0; this.changed = true;
+    this.samples = []; this.goodFor = 0; this.changed = true; this.ceiling = ORDER.length - 1;
   }
   get q() { return QUALITY[this.level]; }
   // feed real frame times; returns true when Auto changed the level
@@ -32,9 +32,9 @@ export class QualityManager {
     this.fps = 1 / avg;
     if (this.setting !== 'auto') return false;
     const i = ORDER.indexOf(this.level);
-    if (this.fps < 45 && i > 0) { this.level = ORDER[i - 1]; this.goodFor = 0; return (this.changed = true); }
+    if (this.fps < 45 && i > 0) { this.level = ORDER[i - 1]; this.ceiling = i - 1; this.goodFor = 0; return (this.changed = true); } // never retry a level that dropped frames
     if (this.fps > 58) this.goodFor++; else this.goodFor = 0;
-    if (this.goodFor >= 12 && i < ORDER.length - 1) { this.level = ORDER[i + 1]; this.goodFor = 0; return (this.changed = true); }
+    if (this.goodFor >= 12 && i < this.ceiling) { this.level = ORDER[i + 1]; this.goodFor = 0; return (this.changed = true); }
     return false;
   }
 }
