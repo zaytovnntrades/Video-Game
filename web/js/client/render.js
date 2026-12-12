@@ -99,11 +99,15 @@ export class CourtView {
     return (this.pm[pl.id] = a);
   }
 
-  setCamera(mode) { this.camMode = mode; }
+  setCamera(mode) { this.camMode = mode; if (mode === 'replay') { this.rT = 0; this.rPos = this.rLook = null; } }
+  replayFocus(id, hx) { this.focus = { id, hx }; }
+  // a line for the arena's big screen (score, clock and the latest caption)
+  setInfo(info) { this.info = info; }
   cheer(level) { this.hype = Math.max(this.hype, level); }
 
-  update(dt) {
-    const g = this.g, b = g.ball;
+  // gOverride: a recorded frame stand-in during instant replays (see replay.js)
+  update(dt, gOverride = null) {
+    const g = gOverride || this.g, b = g.ball;
     for (const pl of g.ps) {
       if (!pl.onCourt) { if (this.pm[pl.id]) this.pm[pl.id].root.visible = false; continue; }
       const m = this.model(pl);
@@ -118,19 +122,28 @@ export class CourtView {
     this.ballShadow.position.set(b.x, 0.015, b.z); this.ballShadow.material.opacity = Math.max(0.05, 0.35 - b.y * 0.06);
     for (const n of this.nets) { if (n.t > 0) { n.t -= dt; n.net.scale.y = 1 + Math.sin(n.t * 30) * 0.15; } }
     let ri = 0;
-    for (const s of g.sides) {
+    for (const s of g.replay ? [] : g.sides) {
       if (!s.human) continue;
       for (const id of s.nh > 1 ? s.ctrls : [s.ctrl]) { const r = this.rings[ri++], cp = g.ps[id]; if (!r || !cp) continue; r.visible = cp.onCourt; r.position.set(cp.x, 0.02, cp.z); }
     }
     for (; ri < this.rings.length; ri++) this.rings[ri].visible = false;
     this.hype = Math.max(0.15, this.hype - dt * 0.35);
-    this.venue.update?.(dt, this.hype, g);
+    this.venue.update?.(dt, this.hype, g, this.info);
     // cameras
     const target = b.state === 'held' ? g.ps[b.owner] : b;
     const tx = target.x, tz = target.z;
     this.camX += (tx - this.camX) * Math.min(1, dt * 2.5);
     const cam = this.camera;
-    if (this.camMode === 'intro') {
+    if (this.camMode === 'replay' && this.focus) { // low baseline angle on the play, drifting slowly
+      const f = g.ps[this.focus.id]?.onCourt ? g.ps[this.focus.id] : b, sg = Math.sign(this.focus.hx) || 1;
+      this.rT = (this.rT || 0) + dt;
+      const side = f.z >= 0 ? 1 : -1, sw = Math.sin(this.rT * 0.35) * 1.5;
+      const want = new THREE.Vector3(f.x - sg * (4.2 + sw), 2.4 + this.rT * 0.15, f.z + side * (6.4 - sw * 0.6));
+      this.rPos = (this.rPos || want.clone()).lerp(want, Math.min(1, dt * 2));
+      const look = new THREE.Vector3(f.x, 1.6 + (f.y || 0) * 0.6, f.z);
+      this.rLook = (this.rLook || look.clone()).lerp(look, Math.min(1, dt * 5));
+      cam.position.copy(this.rPos); cam.lookAt(this.rLook); this.camYaw = 0;
+    } else if (this.camMode === 'intro') {
       this.orbit = (this.orbit || 0) + dt * 0.12;
       cam.position.set(Math.cos(this.orbit) * 17, 7, Math.sin(this.orbit) * 13); cam.lookAt(0, 1.2, 0); this.camYaw = 0;
     } else if (this.camMode === 'tv') { // close, low TV sideline shot that follows the ball

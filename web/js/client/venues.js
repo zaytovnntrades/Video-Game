@@ -37,7 +37,7 @@ export function crowd(scene, seats, palette, R) {
 }
 
 function screenTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return { c, t };
 }
@@ -91,28 +91,58 @@ export function buildArena(scene, { game, colors, courtTexture, surface = null }
   // scorer's table and benches on the far sideline
   const table = new THREE.Mesh(new THREE.BoxGeometry(6, 0.9, 0.8), new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.5 })); table.position.set(0, 0.45, -(W2 + 1.3)); scene.add(table);
   const tableFace = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 0.7), ledMat); tableFace.position.set(0, 0.45, -(W2 + 0.89)); scene.add(tableFace);
-  for (const x of [-8, 8]) { const bench = new THREE.Mesh(new THREE.BoxGeometry(5, 0.45, 0.5), new THREE.MeshStandardMaterial({ color: x < 0 ? colors[0] : colors[1], roughness: 0.6 })); bench.position.set(x, 0.23, -(W2 + 1.5)); scene.add(bench); }
+  for (const x of [-8, 8]) { const bench = new THREE.Mesh(new THREE.BoxGeometry(5, 0.45, 0.5), new THREE.MeshStandardMaterial({ color: '#2a2f3a', roughness: 0.6 })); bench.position.set(x, 0.23, -(W2 + 1.5)); scene.add(bench); }
   // centre-hung scoreboard
   const jumbo = new THREE.Group(); jumbo.position.set(0, 13.5, 0); scene.add(jumbo);
   jumbo.add(new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.6, 4.2), new THREE.MeshStandardMaterial({ color: '#0c0f16', roughness: 0.6, metalness: 0.4 })));
   const scr = screenTexture(), scrMat = new THREE.MeshBasicMaterial({ map: scr.t });
   for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.1), scrMat); const a = (i * Math.PI) / 2; s.position.set(Math.sin(a) * 2.12, 0, Math.cos(a) * 2.12); s.rotation.y = a; jumbo.add(s); }
+  // the big screen: score, period and clock, and the latest play-by-play line (redrawn only on change)
   let last = '';
-  const drawScore = () => {
+  const drawScore = (info = {}) => {
     if (game.sides.length > 2) return; // 21: no head-to-head scoreboard
-    const [a, b] = game.sides, key2 = `${a.score}-${b?.score}`;
+    const [a, b] = game.sides, key2 = `${a.score}-${b?.score}|${info.clock || ''}|${info.caption || ''}`;
     if (key2 === last) return; last = key2;
     const g = scr.c.getContext('2d');
-    g.fillStyle = '#05070b'; g.fillRect(0, 0, 256, 128);
-    g.fillStyle = a.color; g.fillRect(0, 0, 128, 26); g.fillStyle = b?.color || '#444'; g.fillRect(128, 0, 128, 26);
-    g.fillStyle = '#fff'; g.font = 'bold 18px system-ui'; g.textAlign = 'center'; g.fillText(a.abbr, 64, 19); g.fillText(b?.abbr || '', 192, 19);
-    g.font = 'bold 64px system-ui'; g.fillStyle = '#ffd166'; g.fillText(String(a.score), 64, 100); g.fillText(String(b?.score ?? ''), 192, 100);
+    g.fillStyle = '#05070b'; g.fillRect(0, 0, 512, 256);
+    g.fillStyle = a.color; g.fillRect(0, 0, 256, 48); g.fillStyle = b?.color || '#444'; g.fillRect(256, 0, 256, 48);
+    g.fillStyle = '#fff'; g.font = 'bold 34px system-ui'; g.textAlign = 'center'; g.fillText(a.abbr, 128, 36); g.fillText(b?.abbr || '', 384, 36);
+    g.font = 'bold 112px system-ui'; g.fillStyle = '#ffd166'; g.fillText(String(a.score), 128, 160); g.fillText(String(b?.score ?? ''), 384, 160);
+    g.font = 'bold 30px system-ui'; g.fillStyle = '#9fe7ff'; g.fillText(info.clock || '', 256, 110);
+    if (info.caption) { g.fillStyle = '#16202e'; g.fillRect(0, 196, 512, 60); g.fillStyle = '#fff'; g.font = 'bold 26px system-ui'; g.fillText(info.caption.length > 34 ? info.caption.slice(0, 33) + '\u2026' : info.caption, 256, 236); }
     scr.t.needsUpdate = true;
   };
   drawScore();
+  // the rest of each roster on the benches (cheap seated figures in team colours)
+  const sitter = mergeGeometries([new THREE.CapsuleGeometry(0.2, 0.5, 2, 6).translate(0, 0.72, 0), new THREE.SphereGeometry(0.13, 7, 5).translate(0, 1.18, 0)]);
+  const benchFans = new THREE.InstancedMesh(sitter, new THREE.MeshStandardMaterial({ roughness: 0.8 }), 14);
+  const bm = new THREE.Matrix4(), bc = new THREE.Color();
+  for (let i = 0; i < 14; i++) {
+    const side = i < 7 ? 0 : 1, x = (side ? 8 : -8) - 2.1 + (i % 7) * 0.7;
+    bm.makeTranslation(x, 0, -(W2 + 1.5)); benchFans.setMatrixAt(i, bm); benchFans.setColorAt(i, bc.set(colors[side]));
+  }
+  scene.add(benchFans);
+  // camera flashes in the stands on big plays
+  const NF = 70, fpos = new Float32Array(NF * 3), fcol = new Float32Array(NF * 3), life = new Float32Array(NF);
+  for (let i = 0; i < NF; i++) { const st = seats[Math.floor(R() * seats.length)]; fpos.set([st.x, st.y + 0.9, st.z], i * 3); }
+  const fgeo = new THREE.BufferGeometry(); fgeo.setAttribute('position', new THREE.BufferAttribute(fpos, 3)); fgeo.setAttribute('color', new THREE.BufferAttribute(fcol, 3));
+  const fc = document.createElement('canvas'); fc.width = fc.height = 32; const fg = fc.getContext('2d'), gr = fg.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, 'rgba(255,255,240,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); fg.fillStyle = gr; fg.fillRect(0, 0, 32, 32);
+  const flashes = new THREE.Points(fgeo, new THREE.PointsMaterial({ size: 1.6, map: new THREE.CanvasTexture(fc), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+  flashes.frustumCulled = false; scene.add(flashes);
+  const FR = mulberry32(5); // visual-only randomness, separate from the game's
   return {
     envIntensity: 0.45, padColor: colors[0],
-    update(dt, hype) { fans.uni.uTime.value += dt; fans.uni.uHype.value += (hype - fans.uni.uHype.value) * Math.min(1, dt * 4); ledTex.offset.x += dt * 0.05; drawScore(); },
+    update(dt, hype, g, info) {
+      fans.uni.uTime.value += dt; fans.uni.uHype.value += (hype - fans.uni.uHype.value) * Math.min(1, dt * 4); ledTex.offset.x += dt * 0.05; drawScore(info);
+      const rate = hype > 0.7 ? (hype - 0.6) * 60 : 0; // flashes per second
+      for (let i = 0; i < NF; i++) {
+        if (life[i] <= 0 && FR() < rate * dt / NF * 4) life[i] = 0.12 + FR() * 0.1;
+        life[i] = Math.max(0, life[i] - dt);
+        const v = life[i] > 0 ? 1 : 0; fcol[i * 3] = fcol[i * 3 + 1] = fcol[i * 3 + 2] = v;
+      }
+      fgeo.attributes.color.needsUpdate = true;
+    },
   };
 }
 

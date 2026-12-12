@@ -17,6 +17,8 @@ import { crewTeam, bestLineup } from './meta/collection.js';
 import { BOOSTS } from './sim/boosts.js';
 import { installMeta } from './ui/meta.js';
 import { installEra } from './ui/era.js';
+import { Commentator, lastName } from './client/commentary.js';
+import { Recorder, replayGame } from './client/replay.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -28,7 +30,7 @@ const ft = (m) => { const inches = Math.round(m / 0.0254); return `${Math.floor(
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE)); } catch { return null; } } // corrupt -> fresh
 // menus and Streetball wear the bright arcade look; Exhibition games the TV broadcast look
 const BROADCAST = new Set(['exhibition', 'lineup', 'era', 'era-new']);
-const IN_GAME = new Set(['intro', 'game', 'pause', 'subs', 'results']);
+const IN_GAME = new Set(['intro', 'game', 'pause', 'subs', 'results', 'replay', 'half']);
 
 class App {
   constructor() {
@@ -92,7 +94,12 @@ class App {
     $('#btn-pause').addEventListener('click', () => this.pause(true));
     $('#btn-resume').addEventListener('click', () => this.pause(false));
     $('#btn-subs').addEventListener('click', () => this.openSubs());
-    $('#btn-subs-done').addEventListener('click', () => this.show('pause'));
+    $('#btn-subs-done').addEventListener('click', () => this.show(this.subsReturn || 'pause'));
+    $('#btn-subs').addEventListener('click', () => { this.subsReturn = 'pause'; });
+    $('#btn-replay').addEventListener('click', () => this.replayLast());
+    $('#replay').addEventListener('pointerdown', () => this.endReplay());
+    $('#btn-half-go').addEventListener('click', () => this.endHalftime());
+    $('#btn-half-subs').addEventListener('click', () => { this.subsReturn = 'half'; this.openSubs(); });
     $('#btn-cam').addEventListener('click', () => { const order = ['tv', 'broadcast', 'behind'], m = order[(order.indexOf(this.save.settings.camera) + 1) % order.length]; this.save.settings.camera = m; this.view?.setCamera(m); this.persist(); this.camLabel(); });
     $('#btn-quit').addEventListener('click', () => this.leave());
     $('#btn-era').addEventListener('click', () => { this.sfx.play('ui'); this.openEra(); });
@@ -266,7 +273,8 @@ class App {
   }
 
   endGame(silent) {
-    clearTimeout(this.introT);
+    clearTimeout(this.introT); clearTimeout(this.halfT);
+    this.queue = []; this.rp = null; this.rec = null; this.comm = null;
     if (this.view) { this.view.dispose(); this.view = null; }
     this.game = null;
     if (!silent) this.show('menu');
@@ -325,6 +333,10 @@ class App {
     const g = this.game;
     for (const e of g.events) {
       const pl = e.who != null ? g.ps[e.who] : null;
+      const line = this.comm?.line(e);
+      if (line && this.save.settings.commentary !== false) this.caption(line.text, line.big);
+      if (line) this.view.setInfo({ ...this.view.info, caption: line.text });
+      this.highlight(e);
       switch (e.t) {
         case 'score':
           this.view.swish(e.side); this.view.cheer(e.pts >= 3 || e.kind.includes('Dunk') ? 1 : 0.6); this.sfx.play('swish'); this.sfx.play(e.pts >= 3 || e.kind.includes('Dunk') ? 'big' : 'cheer');
@@ -342,9 +354,14 @@ class App {
         case 'shotClock': this.sfx.play('buzzer'); this.pop('SHOT CLOCK'); break;
         case 'outOfBounds': this.sfx.play('whistle'); break;
         case 'turnover': if (e.why === 'out of bounds' || e.why === 'not cleared') this.pop(e.why === 'not cleared' ? 'TAKE IT BACK!' : 'OUT OF BOUNDS'); break;
-        case 'periodEnd': this.sfx.play('buzzer'); break;
-        case 'period': this.banner(e.ot ? 'OVERTIME' : g.period === Math.floor(g.rules.periods / 2) + 1 ? 'SECOND HALF' : `PERIOD ${g.period}`, 1.8); break;
-        case 'final': this.sfx.play('buzzer'); setTimeout(() => this.showResults(), 1600); break;
+        case 'periodEnd': {
+          this.sfx.play('buzzer');
+          const r = g.rules;
+          if (g.clock !== Infinity && r.periods >= 2 && e.period === r.periods / 2) this.enqueue({ k: 'half', wait: 1.4 });
+          break;
+        }
+        case 'period': if (!this.queue?.some((q) => q.k === 'half')) this.banner(e.ot ? 'OVERTIME' : g.period === Math.floor(g.rules.periods / 2) + 1 ? 'SECOND HALF' : `PERIOD ${g.period}`, 1.8); break;
+        case 'final': this.sfx.play('buzzer'); this.enqueue({ k: 'results', wait: 1.6 }); break;
         case 'boost': { const B = BOOSTS[e.id]; this.banner(`${B.icon} ${g.sides[e.side].abbr}: ${B.name.toUpperCase()}`, 1.6); this.sfx.play('big'); this.view.cheer(0.8); this.updateTray(); break; }
         case 'bust': this.pop(`BUST! ${g.sides[e.side].abbr} back to ${g.rules.bustTo}`); break;
       }
@@ -367,16 +384,113 @@ class App {
     this.acc += dt;
     let n = 0;
     g.autoSubsOff = this.autoSubsOffSides();
+    if (!this.rec || this.rec.g !== g) { this.rec = new Recorder(g); this.comm = new Commentator(g); this.queue = []; this.lastReplayT = -99; this.lastHL = null; }
     while (this.acc >= DT && n < 5) {
       this.acc -= DT; n++;
       g.step(this.inputsFor(g));
+      this.rec.record();
       this.handleEvents();
       if (!this.game) return;
+      if (this.mode !== 'game') { this.acc = 0; break; }
       if (g.ball.state === 'held' && g.tick % 22 === 0 && !g.ps[g.ball.owner].act) this.sfx.play('dribble');
     }
     if (n === 5) this.acc = 0;
+    if (this.mode !== 'game') return;
     this.view.update(dt);
     this.hud();
+    this.runQueue(dt);
+  }
+
+  // ---------------------------------------------------------------- presentation: captions, replays, halftime
+  caption(text, big) {
+    const el = $('#cap'); el.textContent = text; el.classList.toggle('big', !!big);
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  }
+  enqueue(item) {
+    if (item.k === 'replay') { this.queue = this.queue.filter((q) => q.k !== 'replay'); this.queue.unshift(item); }
+    else this.queue.push(item);
+  }
+  runQueue(dt) {
+    const q = this.queue?.[0]; if (!q || this.mode !== 'game') return;
+    q.wait -= dt; if (q.wait > 0) return;
+    this.queue.shift();
+    if (q.k === 'results') this.showResults();
+    else if (q.k === 'half') this.showHalftime();
+    else if (q.k === 'replay') this.startReplay(q, 'game');
+  }
+  replaysOn() {
+    if (this.save.settings.replays === false || TEST) return false;
+    return !(this.ctx?.mode === 'exhibition' && this.ex.players === 'versus'); // two players mid-duel: never interrupt
+  }
+  // remember the latest big play; queue an automatic replay now and then
+  highlight(e) {
+    const g = this.game;
+    let hl = null;
+    if (e.t === 'score' && (e.kind.includes('Dunk') || e.three || e.buzzer)) hl = { id: e.who, hx: g.hoopX(e.side), side: e.side, score: true, buzzer: !!e.buzzer, label: e.buzzer ? 'BUZZER BEATER' : e.kind.includes('Dunk') ? 'SLAM' : 'FROM DEEP' };
+    else if (e.t === 'block') hl = { id: e.who, hx: g.hoopX(g.ps[e.on].side), label: 'REJECTED' };
+    else if (e.t === 'shook') hl = { id: e.by, hx: g.hoopX(g.ps[e.by].side), label: 'ANKLE BREAKER' };
+    if (!hl) return;
+    hl.tick = e.tick; this.lastHL = hl;
+    if (this.replaysOn() && (hl.buzzer || g.time - this.lastReplayT > 40)) { this.lastReplayT = g.time; this.enqueue({ k: 'replay', wait: 1.0, ...hl }); }
+  }
+  replayLast() {
+    const hl = this.lastHL || (this.game && { id: this.game.holder()?.id ?? 0, hx: this.game.hoopX(this.game.poss ?? 0), tick: this.game.tick, label: 'INSTANT REPLAY' });
+    if (hl) this.startReplay({ ...hl, back: hl === this.lastHL ? 2.6 : 5 }, 'pause');
+  }
+  startReplay(q, ret) {
+    const frames = this.rec?.clip(q.tick, q.back || 2.6) || [];
+    if (frames.length < 30 || !this.view) return;
+    this.rp = { frames, i: 0, q, ret, swished: false };
+    this.view.replayFocus(q.id, q.hx); this.view.setCamera('replay');
+    $('#rp-label').textContent = q.label || 'INSTANT REPLAY';
+    this.show('replay');
+    this.input.show(false);
+  }
+  stepReplay(dt) {
+    const rp = this.rp, g = this.game; if (!rp || !g) return;
+    rp.i += dt * 60 * 0.5; // half speed
+    const f = rp.frames[Math.floor(rp.i)];
+    if (!f) { this.endReplay(); return; }
+    if (rp.q.score && !rp.swished && f.tick >= rp.q.tick) { rp.swished = true; this.view.swish(rp.q.side); this.sfx.play('swish'); this.sfx.play('big'); this.view.cheer(1); }
+    this.view.update(dt, replayGame(g, f));
+  }
+  endReplay() {
+    if (this.mode !== 'replay' || !this.rp) return;
+    const ret = this.rp.ret; this.rp = null;
+    this.view?.setCamera(this.save.settings.camera);
+    this.show(ret); this.last = performance.now(); this.acc = 0;
+  }
+
+  showHalftime() {
+    const g = this.game; if (!g) return;
+    const [a, b] = g.sides, A = g.teamStats(0), B = g.teamStats(1);
+    const pct = (m, x) => (x ? Math.round((m / x) * 100) + '%' : '—');
+    const rows = [['Field goals', `${A.fgm}-${A.fga} (${pct(A.fgm, A.fga)})`, `${B.fgm}-${B.fga} (${pct(B.fgm, B.fga)})`], ['Threes', `${A.tpm}-${A.tpa}`, `${B.tpm}-${B.tpa}`], ['Free throws', `${A.ftm}-${A.fta}`, `${B.ftm}-${B.fta}`],
+      ['Rebounds', A.oreb + A.dreb, B.oreb + B.dreb], ['Assists', A.ast, B.ast], ['Steals', A.stl, B.stl], ['Blocks', A.blk, B.blk], ['Turnovers', A.tov, B.tov]];
+    const leader = (side) => {
+      const ps = g.sides[side].roster.map((id) => g.ps[id]).filter((p) => p.stats.sec > 0);
+      const top = (k, f) => ps.slice().sort((x, y) => f(y) - f(x))[0];
+      const P = top('pts', (p) => p.stats.pts), Rb = top('reb', (p) => p.stats.oreb + p.stats.dreb), As = top('ast', (p) => p.stats.ast);
+      return `<div class="hl-lead" style="--c:${g.sides[side].color}"><h3>${esc(g.sides[side].name)}</h3>${P ? `<p><b>${P.stats.pts}</b> PTS ${esc(lastName(P.p.name))}</p>` : ''}${Rb ? `<p><b>${Rb.stats.oreb + Rb.stats.dreb}</b> REB ${esc(lastName(Rb.p.name))}</p>` : ''}${As ? `<p><b>${As.stats.ast}</b> AST ${esc(lastName(As.p.name))}</p>` : ''}</div>`;
+    };
+    const lead = a.score === b.score ? 'All square at the break.' : `${esc((a.score > b.score ? a : b).name)} lead by ${Math.abs(a.score - b.score)}.`;
+    $('#half-body').innerHTML = `<div class="final"><span style="--c:${a.color}">${esc(a.name)} <b>${a.score}</b></span><span style="--c:${b.color}"><b>${b.score}</b> ${esc(b.name)}</span></div><p class="dim center">${lead}</p>
+      <div class="half-grid">${leader(0)}<table class="cmp"><tr><th>${esc(a.abbr)}</th><th></th><th>${esc(b.abbr)}</th></tr>${rows.map(([k, x, y]) => `<tr><td>${x}</td><th>${k}</th><td>${y}</td></tr>`).join('')}</table>${leader(1)}</div>`;
+    $('#btn-half-subs').hidden = !this.humanSides().length;
+    this.view.setCamera('intro');
+    for (const id of ['#banner', '#pop', '#cap']) $(id).classList.remove('on');
+    this.show('half');
+    this.sfx.play('cheer');
+    clearTimeout(this.halfT);
+    if (!this.humanSides().length && !TEST) this.halfT = setTimeout(() => this.endHalftime(), 8000);
+  }
+  endHalftime() {
+    clearTimeout(this.halfT);
+    if (!this.game || !['half', 'subs'].includes(this.mode)) return;
+    this.view.setCamera(this.save.settings.camera);
+    this.subsReturn = null;
+    this.show('game'); this.banner('SECOND HALF', 1.6); this.sfx.play('whistle');
+    this.last = performance.now(); this.acc = 0;
   }
 
   hud() {
@@ -390,6 +504,7 @@ class App {
     $('#hud-clock').textContent = timed ? (g.clock < 60 ? `${s}.${tenth}` : `${m}:${String(s).padStart(2, '0')}`) : `to ${g.rules.winScore}`;
     const per = g.rules.periods === 2 ? ['1st', '2nd'][g.period - 1] || 'OT' : ['Q1', 'Q2', 'Q3', 'Q4'][g.period - 1] || 'OT';
     $('#hud-per').textContent = timed ? per : g.rules.scoring.join('s & ') + 's';
+    if (g.tick % 30 === 0) this.view.setInfo({ ...this.view.info, clock: timed ? `${per}  ${m}:${String(s).padStart(2, '0')}` : '' });
     $('#hud-shot').textContent = g.rules.shotClock > 999 ? '—' : Math.max(0, Math.ceil(g.shotClock));
     $('#hud-shot').classList.toggle('low', g.shotClock < 5);
     $('#hud-poss-a').classList.toggle('on', g.poss === 0); $('#hud-poss-b').classList.toggle('on', g.poss === 1);
@@ -449,16 +564,20 @@ class App {
     $('#set-vol').oninput = (e) => { s.volume = +e.target.value; this.sfx.setVolume(s.volume); this.persist(); };
     $('#set-look').value = s.charStyle;
     $('#set-look').onchange = (e) => { s.charStyle = Athlete.style = e.target.value; this.portraits.cache.clear(); this.persist(); };
+    $('#set-comm').checked = s.commentary !== false; $('#set-comm').onchange = (e) => { s.commentary = e.target.checked; this.persist(); };
+    $('#set-replay').checked = s.replays !== false; $('#set-replay').onchange = (e) => { s.replays = e.target.checked; this.persist(); };
   }
 
   loop(t) { const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t; this.frame(dt); requestAnimationFrame((tt) => this.loop(tt)); }
   frame(dt) {
     if (this.game && this.mode === 'game') this.stepGame(dt);
-    else if (this.view && this.mode === 'intro') this.view.update(dt);
-    if (this.view && ['game', 'pause', 'results', 'intro', 'subs'].includes(this.mode)) this.renderer.render(this.view.scene, this.view.camera);
+    else if (this.mode === 'replay') this.stepReplay(dt);
+    else if (this.view && (this.mode === 'intro' || this.mode === 'half')) this.view.update(dt);
+    if (this.view && ['game', 'pause', 'results', 'intro', 'subs', 'replay', 'half'].includes(this.mode)) this.renderer.render(this.view.scene, this.view.camera);
     else { this.menuCam.position.set(0, 0, 5); this.renderer.render(this.menuScene, this.menuCam); }
   }
   stepFrame(dt = 1 / 60) { this.frame(dt); }
+  testReplay() { const hl = this.lastHL; if (hl) this.startReplay(hl, 'game'); return !!hl; }
 }
 
 installMeta(App);
